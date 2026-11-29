@@ -61,7 +61,10 @@ Defaults from `hypr/sunbird.lua`, `hypr/snapshot/hyprland.lua`, and `hypr/snapsh
 | `Super + Q` | Close window |
 | `Super + Shift + Q` | Force-quit app (End task) |
 | `Super + Shift + V` | Toggle floating window |
-| `Super + G` | Toggle tabbed window group on workspace |
+| `Super + G` | Add the focused window to the tabbed group (makes one if none) |
+| `Super + Shift + G` | Group every window on the workspace |
+| `Super + S` | Take the focused window out of its group |
+| `Super + A` | Break all groups on the workspace up |
 | `Super + Alt + Tab` / `Shift + Tab` | Next / previous window in group |
 | `Alt + Tab` / `Shift + Tab` | Window switcher |
 | `Super + Tab` / `Shift + Tab` | Workspace overview |

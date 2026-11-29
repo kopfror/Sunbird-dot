@@ -305,7 +305,7 @@ for i = 1, 10 do
 end
 
 -- Example special workspace (scratchpad)
-hl.bind(mainMod .. " + S",         hl.dsp.workspace.toggle_special("magic"))
+-- hl.bind(mainMod .. " + S", hl.dsp.workspace.toggle_special("magic"))  -- off: Super+S breaks up a window group (hypr/sunbird.lua)
 -- hl.bind(mainMod .. " + SHIFT + S", hl.dsp.window.move({ workspace = "special:magic" }))  -- off: Super+Shift+S is the screenshot key (hypr/sunbird.lua)
 
 -- Scroll through existing workspaces with mainMod + scroll

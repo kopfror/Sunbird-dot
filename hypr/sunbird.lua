@@ -161,73 +161,92 @@ hl.bind("SUPER + L", hl.dsp.exec_cmd(lock))   -- back on 2026-11-18 after task 1
 pcall(function() hl.config({ misc = { allow_session_lock_restore = true } }) end)
 
 -- ---- window groups (tabbed workspace windows) -------------------------------
-local group_toggle_ws = [[python3 -c '
-import json, subprocess
-A = "address"
+-- Super+G        add the focused window to this workspace's group (makes the
+--                group if there is none yet)
+-- Super+Shift+G  put every window of the workspace in one group
+-- Super+S        take the focused window out of its group
+-- Super+A        break every group on the workspace up
+-- New windows never join a group by themselves (group.auto_group = false).
+local function ws_windows()
+    local ws = hl.get_active_workspace()
+    return ws and ws:get_windows() or {}
+end
 
-def hypr_json(cmd):
-    return json.loads(subprocess.check_output(["hyprctl", cmd, "-j"], text=True))
+local function focus(w)
+    hl.dispatch(hl.dsp.focus({ window = "address:" .. w.address }))
+end
 
-def dsp(expr):
-    subprocess.run(["hyprctl", "dispatch", expr], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+-- A group needs tiled windows (new windows open floating, hyprland.lua rule).
+local function tile(w)
+    if w.floating then
+        focus(w)
+        hl.dispatch(hl.dsp.window.float({ action = "toggle" }))
+    end
+end
 
-ws_id = hypr_json("activeworkspace")["id"]
-active_addr = hypr_json("activewindow").get("address", "")
+local function first_group(except)
+    for _, w in ipairs(ws_windows()) do
+        if w.group and w.address ~= except then return w.group end
+    end
+end
 
-def ws_clients():
-    return [c for c in hypr_json("clients")
-            if c.get("workspace", {}).get("id") == ws_id and c.get("mapped") and not c.get("floating")]
+local function group_focused()
+    local w = hl.get_active_window()
+    if not w or w.group then return end
+    tile(w)
+    local g = first_group(w.address)
+    if g then
+        g:add(w)
+        focus(w)
+    else
+        hl.dispatch(hl.dsp.group.toggle())
+    end
+end
 
-# New windows open floating (hyprland.lua rule); a group needs tiled
-# windows, so tile the floating ones of this workspace first.
-floating = [c for c in hypr_json("clients")
-            if c.get("workspace", {}).get("id") == ws_id and c.get("mapped") and c.get("floating")]
-if not any(c.get("grouped") for c in ws_clients()):
-    for c in floating:
-        dsp(f"hl.dsp.focus({{ window = \"address:{c[A]}\" }})")
-        dsp("hl.dsp.window.float({ action = \"toggle\" })")
+local function group_all()
+    local active = hl.get_active_window()
+    for _, w in ipairs(ws_windows()) do tile(w) end
+    local g = first_group()
+    if not g then
+        local anchor = active or ws_windows()[1]
+        if not anchor then return end
+        focus(anchor)
+        hl.dispatch(hl.dsp.group.toggle())
+        g = first_group()
+        if not g then return end
+    end
+    for _, w in ipairs(ws_windows()) do
+        if not w.group then g:add(w) end
+    end
+    if active then focus(active) end
+end
 
-clients = ws_clients()
-if not clients:
-    raise SystemExit(0)
+local function ungroup_focused()
+    local w = hl.get_active_window()
+    if not w or not w.group then return end
+    if w.group.size <= 2 then
+        hl.dispatch(hl.dsp.group.toggle())   -- last two: dissolve the group
+    else
+        w.group:remove(w)
+    end
+    focus(w)
+end
 
-if any(c.get("grouped") for c in clients):
-    for _ in range(len(clients) + 1):
-        grouped = [c for c in ws_clients() if c.get("grouped")]
-        if not grouped:
-            break
-        dsp(f"hl.dsp.focus({{ window = \"address:{grouped[0][A]}\" }})")
-        dsp("hl.dsp.group.toggle()")
-    if active_addr:
-        dsp(f"hl.dsp.focus({{ window = \"address:{active_addr}\" }})")
-    raise SystemExit(0)
+local function ungroup_all()
+    local active = hl.get_active_window()
+    for _ = 1, #ws_windows() do
+        local g = first_group()
+        if not g or not g.current then break end
+        focus(g.current)
+        hl.dispatch(hl.dsp.group.toggle())
+    end
+    if active then focus(active) end
+end
 
-addrs = [c["address"] for c in clients]
-anchor = active_addr if active_addr in addrs else addrs[0]
-dsp(f"hl.dsp.focus({{ window = \"address:{anchor}\" }})")
-dsp("hl.dsp.group.toggle()")
-
-for _ in range(len(clients)):
-    ungrouped = [c for c in ws_clients() if not c.get("grouped")]
-    if not ungrouped:
-        break
-    progressed = False
-    for c in ungrouped:
-        addr = c["address"]
-        dsp(f"hl.dsp.focus({{ window = \"address:{addr}\" }})")
-        for d in ("l", "r", "u", "d"):
-            dsp(f"hl.dsp.window.move({{ into_group = \"{d}\" }})")
-            now = {x["address"]: x for x in ws_clients()}
-            if now.get(addr, {}).get("grouped"):
-                progressed = True
-                break
-    if not progressed:
-        break
-
-dsp(f"hl.dsp.focus({{ window = \"address:{anchor}\" }})")
-']]
-
-hl.bind("SUPER + G",           hl.dsp.exec_cmd(group_toggle_ws))
+hl.bind("SUPER + G",         group_focused)
+hl.bind("SUPER + SHIFT + G", group_all)
+hl.bind("SUPER + S",         ungroup_focused)
+hl.bind("SUPER + A",         ungroup_all)
 -- Group tabs moved to Super+Alt+Tab: Super+Tab is the workspace overview.
 hl.bind("SUPER + ALT + Tab",         hl.dsp.group.next())
 hl.bind("SUPER + ALT + SHIFT + Tab", hl.dsp.group.prev())
@@ -241,6 +260,7 @@ hl.bind("SUPER + SHIFT + Tab", hl.dsp.exec_cmd("qs -c sunbird ipc call overview 
 
 hl.config({
     group = {
+        auto_group               = false,
         insert_after_current     = true,
         focus_removed_window     = true,
         merge_groups_on_drag     = true,
