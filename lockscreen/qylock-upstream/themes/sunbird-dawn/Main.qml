@@ -5,7 +5,7 @@ import Qt5Compat.GraphicalEffects
 import SddmComponents 2.0
 
 // Sunbird login / lock theme: a dawn sky over hills, a keffiyeh pattern on
-// the ground, an olive branch with a flower, and the Palestine sunbird
+// the ground, an olive branch with a flower, and the Palestinian sunbird
 // hovering at it. On login the bird flies away; on a wrong password it
 // startles. Original art drawn in QML (the bird is the Sunbird logo).
 Rectangle {

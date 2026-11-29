@@ -2,7 +2,7 @@
 
 <img src="docs/images/banner.jpg" alt="Sunbird: a Quickshell desktop for Arch Linux + Hyprland" width="100%" />
 
-**عصفور الشمس** &middot; *the Palestine sunbird*
+**عصفور الشمس** &middot; *the Palestinian sunbird*
 
 A complete desktop for Arch Linux, built on Hyprland and Quickshell.
 One installer ISO, one shell, colours that follow your wallpaper.
@@ -46,7 +46,7 @@ notifications, lock screen and settings are one Quickshell shell that shares a
 single look, and that look comes from your wallpaper: change the wallpaper and
 the whole desktop, the terminal and your apps follow.
 
-It is named after and styled around the Palestine sunbird (*Cinnyris osea*),
+It is named after and styled around the Palestinian sunbird (*Cinnyris osea*),
 a small bird that lives across Palestine. Its wallpapers, colours, boot menu and
 lock screen are made for Sunbird.
 

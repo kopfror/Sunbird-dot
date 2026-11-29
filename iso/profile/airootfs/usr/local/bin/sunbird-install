@@ -403,7 +403,7 @@ class UI:
             lx = (w - len(rows[0])) // 2
             for r, row in enumerate(rows):
                 self.put(1 + r, lx, row, curses.color_pair(ACCENT) | curses.A_BOLD)
-            tag = "Arch Linux · Hyprland · the Palestine sunbird"
+            tag = "Arch Linux · Hyprland · the Palestinian sunbird"
             self.put(7, (w - len(tag)) // 2, tag, curses.color_pair(DIM))
             bw = 36
             done = int(bw * (self.cur) / (len(STEPS) - 1))

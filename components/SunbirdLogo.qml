@@ -2,7 +2,7 @@ import QtQuick
 import QtQuick.Window
 import Qt5Compat.GraphicalEffects
 
-// The Sunbird mark: a disc with a Palestine sunbird cut out of it, drawn in
+// The Sunbird mark: a disc with a Palestinian sunbird cut out of it, drawn in
 // one colour (`color`, e.g. the theme accent), like the Telegram mark.
 //   SunbirdLogo { size: 20; color: Theme.primary }
 Item {
