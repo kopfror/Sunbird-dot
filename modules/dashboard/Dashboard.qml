@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Shapes
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
@@ -120,45 +121,67 @@ Scope {
                 }
             }
 
-            // Sunbird touch: concave corners where the panel meets the top
-            // edge (the same joint as the L bar), instead of a floating card.
-            Repeater {
-                model: [-1, 1]
-                Canvas {
-                    required property int modelData
-                    readonly property int r: 18
-                    width: r
-                    height: r
-                    x: modelData < 0 ? panel.x - r : panel.x + panel.width
-                    y: win.hang ? Tokens.bar.height : 0
-                    opacity: panel.opacity
-                    visible: win.hang && win.reveal > 0.9
-                    onPaint: {
-                        const ctx = getContext("2d");
-                        ctx.reset();
-                        ctx.fillStyle = panel.color;
-                        ctx.beginPath();
-                        if (modelData < 0) { ctx.moveTo(0, 0); ctx.lineTo(r, 0); ctx.lineTo(r, r); ctx.arc(0, r, r, 0, -Math.PI / 2, true); }
-                        else { ctx.moveTo(r, 0); ctx.lineTo(0, 0); ctx.lineTo(0, r); ctx.arc(r, r, r, Math.PI, -Math.PI / 2, false); }
-                        ctx.closePath();
-                        ctx.fill();
-                    }
-                }
-            }
-
             // Clips the panel to below the bar, so it never covers the bar
             // (or the clock) while it slides down.
             Item {
                 id: hangClip
-                y: win.hang ? Tokens.bar.height : 0
+                // 1 px inside the bar: at fractional scales (1.25) the bar's
+                // bottom edge falls between pixels, and two edges meeting there
+                // leave a thin line. Overlapping by 1 px hides it.
+                y: win.hang ? Tokens.bar.height - 1 : 0
                 width: parent.width
                 height: parent.height - y
                 clip: win.hang
 
+                // Hanging panel background: one path with the concave flares
+                // into the bar and the rounded bottom corners, so there are no
+                // joints between separate pieces (the L bar is drawn the same way).
+                Shape {
+                    id: hangShape
+                    visible: win.hang
+                    anchors.fill: parent
+                    opacity: panel.opacity
+                    preferredRendererType: Shape.CurveRenderer
+                    readonly property real x0: panel.x
+                    readonly property real x1: panel.x + panel.width
+                    readonly property real by: Math.max(0, panel.y + panel.height)
+                    readonly property real rr: Math.max(0.01, Math.min(panel.radius, by / 2))
+                    readonly property real fr: Math.max(0.01, Math.min(Tokens.bar.flareRadius, by - rr))
+                    ShapePath {
+                        strokeWidth: -1
+                        strokeColor: "transparent"
+                        fillColor: Theme.alpha(Theme.surface, 0.94)
+                        startX: hangShape.x0 - hangShape.fr
+                        startY: 0
+                        PathLine { x: hangShape.x1 + hangShape.fr; y: 0 }
+                        PathArc {
+                            x: hangShape.x1; y: hangShape.fr
+                            radiusX: hangShape.fr; radiusY: hangShape.fr
+                            direction: PathArc.Counterclockwise
+                        }
+                        PathLine { x: hangShape.x1; y: hangShape.by - hangShape.rr }
+                        PathArc {
+                            x: hangShape.x1 - hangShape.rr; y: hangShape.by
+                            radiusX: hangShape.rr; radiusY: hangShape.rr
+                        }
+                        PathLine { x: hangShape.x0 + hangShape.rr; y: hangShape.by }
+                        PathArc {
+                            x: hangShape.x0; y: hangShape.by - hangShape.rr
+                            radiusX: hangShape.rr; radiusY: hangShape.rr
+                        }
+                        PathLine { x: hangShape.x0; y: hangShape.fr }
+                        PathArc {
+                            x: hangShape.x0 - hangShape.fr; y: 0
+                            radiusX: hangShape.fr; radiusY: hangShape.fr
+                            direction: PathArc.Counterclockwise
+                        }
+                    }
+                }
+
                 // The panel
                 Rectangle {
                     id: panel
-                    anchors.horizontalCenter: parent.horizontalCenter
+                    x: Math.round((parent.width - width) / 2)
                     // Hangs from the top edge: the top corners are above the
                     // window edge, so only the bottom corners show rounded.
                     y: win.hang ? -radius - (height - radius) * (1 - win.reveal)
@@ -172,7 +195,7 @@ Scope {
                     clip: true
                     radius: 28
                     // Same fill as the L bar so the joint is seamless.
-                    color: win.hang ? Theme.alpha(Theme.surface, 0.94) : Theme.alpha(Theme.surface, 0.96)
+                    color: win.hang ? "transparent" : Theme.alpha(Theme.surface, 0.96)
                     border.width: win.hang ? 0 : 1
                     border.color: Theme.alpha(Theme.outlineVariant, 0.5)
 
