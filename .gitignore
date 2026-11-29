@@ -18,3 +18,6 @@ docs/PUBLISH-CHECKLIST.md
 scripts/agent.sh
 promo/rendered/
 promo/previews/
+promo/footage/
+iso/*.iso
+iso/*.iso.sha256

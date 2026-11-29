@@ -29,7 +29,7 @@
 [![Hyprland](https://img.shields.io/badge/Hyprland-0C132F?style=for-the-badge&logo=hyprland&logoColor=91cef5)](https://hypr.land)
 [![Quickshell](https://img.shields.io/badge/Quickshell-0C132F?style=for-the-badge&logo=qt&logoColor=91cef5)](https://quickshell.outfoxxed.me)
 
-[![Download the ISO (1.7 GB)](https://img.shields.io/badge/Download_ISO-1.7_GB-f2b866?style=for-the-badge&logo=archlinux&logoColor=0C132F&labelColor=91cef5)](https://github.com/kopfror/Sunbird-dot/releases/download/v0.1.0/sunbird-2026.11.29-x86_64.iso)
+[![Download the ISO (1.7 GB)](https://img.shields.io/badge/Download_ISO-1.7_GB-f2b866?style=for-the-badge&logo=archlinux&logoColor=0C132F&labelColor=91cef5)](https://github.com/kopfror/Sunbird-dot/releases/download/v0.1.1/sunbird-0.1.1-x86_64.iso)
 
 <kbd>[التثبيت](#التثبيت)</kbd> &middot; <kbd>[المميزات](#المميزات)</kbd> &middot; <kbd>[الاختصارات](#الاختصارات)</kbd> &middot; <kbd>[الجهاز](#متطلبات-الجهاز)</kbd> &middot; <kbd>[الشكر](#الشكر-والرخصة)</kbd>
 
@@ -99,7 +99,7 @@ Sunbird سطح مكتب لمن يريد Hyprland جميلاً ويعمل مبا�
 
 ### من ملف ISO الخاص بـ Sunbird
 
-1. [نزّل ملف ISO](https://github.com/kopfror/Sunbird-dot/releases/download/v0.1.0/sunbird-2026.11.29-x86_64.iso) (‏1.7 GB، وكل الإصدارات ورموز التحقق في صفحة [Releases](https://github.com/kopfror/Sunbird-dot/releases)).
+1. [نزّل ملف ISO](https://github.com/kopfror/Sunbird-dot/releases/download/v0.1.1/sunbird-0.1.1-x86_64.iso) (‏1.7 GB، وكل الإصدارات ورموز التحقق في صفحة [Releases](https://github.com/kopfror/Sunbird-dot/releases)).
 2. اكتبه على فلاشة USB بوضع الصورة (DD) باستخدام `dd` أو Rufus (وضع DD) أو balenaEtcher، ثم أقلع منها.
 3. يفتح المثبّت وحده. اختر الشبكة ولوحة المفاتيح والقرص وبرامج التشغيل والمنطقة الزمنية والحساب، ثم انتظر حتى يخبرك أنه انتهى.
 4. انزع الفلاشة وأعد التشغيل. ستجد كل شيء جاهزاً عند الدخول.
