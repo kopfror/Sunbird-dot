@@ -21,3 +21,5 @@ promo/previews/
 promo/footage/
 iso/*.iso
 iso/*.iso.sha256
+promo/youtube/
+docs/HANDOFF.md

@@ -58,7 +58,7 @@ CORE=(
     ttf-dejavu ttf-liberation
     base-devel cmake meson ninja cpio go qt6-shadertools vulkan-headers wayland-protocols   # hyprpm / hyprglass / ryogami build deps
 )
-APPS=(nautilus nautilus-python gnome-text-editor loupe file-roller 7zip unrar clapper mpv)
+APPS=(nautilus nautilus-python gnome-text-editor loupe file-roller 7zip unrar clapper gst-libav mpv)   # gst-libav: Clapper's AAC/H.264/H.265 decoders (via FFmpeg)
 AUR=(ttf-rubik-vf mpvpaper brave-bin)
 
 # --- helpers --------------------------------------------------------------------
