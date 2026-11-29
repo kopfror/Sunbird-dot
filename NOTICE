@@ -1,0 +1,31 @@
+Sunbird
+Copyright (C) 2026 kopfror and the Sunbird contributors
+https://github.com/kopfror/Sunbird-dot
+
+Sunbird is free software: you can use, study, share and change it under the
+terms of the GNU General Public License, version 3 (see LICENSE). It comes
+with NO WARRANTY.
+
+Parts of Sunbird come from other free software projects and keep their own
+copyright and licence; see CREDITS.md. The terms below cover Sunbird's own
+work, not those parts.
+
+Additional terms (GNU GPL v3, section 7)
+----------------------------------------
+
+As allowed by section 7 of the GNU GPL v3, the following additional terms
+apply to Sunbird's own work and to any work based on it:
+
+1. Keep the credit (section 7(b)). Any copy, modified version or project
+   based on Sunbird, in whole or in part, must:
+   a) keep this NOTICE file and the copyright lines in it; and
+   b) show the line
+          Based on Sunbird by kopfror (https://github.com/kopfror/Sunbird-dot)
+      in its README (or main documentation) and in any About, credits or
+      welcome screen it has.
+
+2. Mark changes (section 7(c)). A modified version must not be presented as
+   the original Sunbird. Say clearly that it is changed, for example with a
+   different name or a note such as "modified from Sunbird".
+
+These terms do not limit any other right the GNU GPL v3 gives you.

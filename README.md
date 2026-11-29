@@ -184,6 +184,13 @@ The bar styles keep their upstreams: QS Bar from Quickshell Rise, Shima from
 Full attribution, fonts and icons are in [`CREDITS.md`](CREDITS.md), and the source and build recipe for
 `ryogami` is in [`tools/ryogami/SOURCE.md`](tools/ryogami/SOURCE.md).
 
-Sunbird is released under the [GNU GPL v3](LICENSE). The Python bar style
-(`modules/bar/styles/python/`, from Serpantinum) stays under the GNU AGPL v3, as described in
-[`CREDITS.md`](CREDITS.md).
+Sunbird is free and open source, released under the [GNU GPL v3](LICENSE): you can use it, share it,
+study it and change it. Copyright (C) 2026 kopfror and the Sunbird contributors.
+
+If you share Sunbird or build something on it, please keep the credit: under the extra terms in
+[`NOTICE`](NOTICE) (GPL v3 section 7), copies and projects based on Sunbird must keep the `NOTICE` file and
+show **"Based on Sunbird by kopfror (https://github.com/kopfror/Sunbird-dot)"** in their README and in any
+About or credits screen.
+
+The Python bar style (`modules/bar/styles/python/`, from Serpantinum) stays under the GNU AGPL v3, and other
+ported parts keep their own licences, as listed in [`CREDITS.md`](CREDITS.md).

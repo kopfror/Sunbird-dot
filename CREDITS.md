@@ -1,6 +1,6 @@
 # Credits & Third-Party Licenses
 
-Sunbird as a whole is licensed under the **GNU General Public License v3.0** (see [`LICENSE`](LICENSE)), except where noted below for components that retain their own compatible licenses (such as **GNU AGPL-3.0-or-later**, **MIT**, **Apache-2.0**, and **LGPL-3.0**).
+Sunbird is Copyright (C) 2026 kopfror and the Sunbird contributors. Sunbird as a whole is licensed under the **GNU General Public License v3.0** (see [`LICENSE`](LICENSE)), with the credit terms in [`NOTICE`](NOTICE) for Sunbird's own work, except where noted below for components that retain their own compatible licenses (such as **GNU AGPL-3.0-or-later**, **MIT**, **Apache-2.0**, and **LGPL-3.0**).
 
 ## Upstream Code & Shell Components
 

@@ -108,6 +108,13 @@ ColumnLayout {
                         font.pixelSize: 12
                         color: Palette.muted
                     }
+
+                    Text {
+                        text: "By kopfror · Free software (GPL-3.0) · github.com/kopfror/Sunbird-dot"
+                        font.family: "Inter"
+                        font.pixelSize: 12
+                        color: Palette.muted
+                    }
                 }
 
             }
