@@ -1,19 +1,58 @@
-# Sunbird
+<p align="center">
+  <img src="docs/images/banner.jpg" alt="Sunbird" width="100%">
+</p>
 
-A Quickshell desktop environment for **Arch Linux + Hyprland** (Lua config), styled around the Palestine sunbird (*Cinnyris osea*).
+<p align="center">
+  <img src="https://img.shields.io/badge/Arch_Linux-1793D1?style=for-the-badge&logo=archlinux&logoColor=white" alt="Arch Linux">
+  <img src="https://img.shields.io/badge/Hyprland-58E1FF?style=for-the-badge&logo=hyprland&logoColor=black" alt="Hyprland">
+  <img src="https://img.shields.io/badge/Quickshell-QML-5b6ee1?style=for-the-badge" alt="Quickshell">
+  <img src="https://img.shields.io/badge/License-GPL--3.0-f2b866?style=for-the-badge" alt="GPL-3.0">
+</p>
 
-Sunbird includes an L-shaped bar (plus switchable bar styles), dynamic Material 3 theming from your wallpaper (`matugen`), an app launcher, dashboard, quick settings, notification centre, wallpaper picker (`ryogami`), screenshot/OCR/recording overlay (`ryoshot`), lock/login screen (`sunbird-dawn` + `clockwork`), and a standalone Settings app.
+<p align="center">
+  <b>Sunbird</b> is a complete desktop for Arch Linux, built on Hyprland and Quickshell,<br>
+  styled around the Palestine sunbird (<i>Cinnyris osea</i>). Install it from its own ISO in a few clicks,<br>
+  or on top of an Arch system you already have.
+</p>
+
+<p align="center">
+  <a href="#install">Install</a> ·
+  <a href="#features">Features</a> ·
+  <a href="#key-shortcuts">Shortcuts</a> ·
+  <a href="#credits">Credits</a>
+</p>
+
+---
+
+## Features
+
+- **Colours that follow your wallpaper.** Pick a wallpaper and the whole desktop (bar, menus, terminal, apps) takes its colours, or choose one of four Sunbird themes.
+- **Six bar styles.** Sunbird's own L-shaped bar, plus Kairos, QS Bar, Python, Shima and Sumi. Switch any time from Settings.
+- **Everything in one shell.** App launcher, dashboard, quick settings, notification centre, clipboard history, window switcher and workspace overview.
+- **Wallpaper picker** with still and live (animated) wallpapers, per monitor.
+- **Screenshots, OCR and screen recording** in one overlay (`ryoshot`).
+- **Lock and login screen** (`sunbird-dawn`) that match the desktop.
+- **Settings app** for display, bars, colours, keybinds, power, night light and more, with no config files to edit.
+- **Own installer ISO** with a guided setup: disk, Wi-Fi, keyboard, drivers (NVIDIA, AMD, Intel), time zone and account; dual boot with rEFInd.
 
 ## Screenshots
 
-*(Add screenshots before tagging the first public release:)*
+> Desktop screenshots are coming soon.
 
-- `docs/screenshots/desktop.png` — Desktop with Sunbird L-bar, top clock island, and dynamic wallpaper theme
-- `docs/screenshots/launcher.png` — App launcher (`Super + Space`)
-- `docs/screenshots/dashboard.png` — Dashboard & notification centre (`Super + D`)
-- `docs/screenshots/wallpapers.png` — Wallpaper picker (`Super + W`)
-- `docs/screenshots/settings.png` — Sunbird Settings (`Super + I`)
-- `docs/screenshots/lockscreen.png` — Lock / SDDM login screen (`sunbird-dawn`)
+### Wallpapers
+
+Sunbird ships with four original wallpapers. *Night* and *Grove* are also live (animated).
+
+<table>
+  <tr>
+    <td><img src="docs/images/wall-night.jpg" alt="Night"><p align="center">Night (live)</p></td>
+    <td><img src="docs/images/wall-grove.jpg" alt="Grove"><p align="center">Grove (live)</p></td>
+  </tr>
+  <tr>
+    <td><img src="docs/images/wall-glow.jpg" alt="Glow"><p align="center">Glow</p></td>
+    <td><img src="docs/images/wall-keffiyeh.jpg" alt="Keffiyeh"><p align="center">Keffiyeh</p></td>
+  </tr>
+</table>
 
 ## Install
 
@@ -21,12 +60,12 @@ Sunbird includes an L-shaped bar (plus switchable bar styles), dynamic Material 
 
 1. Download the latest `sunbird-*.iso` release (or build it on Arch with `iso/build.sh`, which requires `archiso` and ~10 GB free disk space).
 2. Write the ISO to a USB drive in DD / image mode (`dd`, Rufus DD mode, or BalenaEtcher) and boot it.
-3. Run `sunbird-install` in the live environment to pick your disk, language, username, and password.
+3. The installer opens by itself. Pick your network, keyboard, disk, drivers, time zone and account, then wait for it to finish.
 4. Reboot into SDDM (`sunbird-dawn`) and log in to Hyprland. File-manager icons (Hatter) and the optional liquid-glass plugin (`hyprglass`) finish setting up automatically in the background at first login.
 
 ### Option 2: On an existing Arch Linux system
 
-```sh
+```bash
 git clone https://github.com/kopfror/Sunbird-dot.git ~/Sunbird-dot
 cd ~/Sunbird-dot
 scripts/install.sh
