@@ -2,6 +2,8 @@
 
 <img src="docs/images/banner.jpg" alt="Sunbird: a Quickshell desktop for Arch Linux + Hyprland" width="100%" />
 
+**English** &middot; [العربية](README.ar.md)
+
 **عصفور الشمس** &middot; *the Palestinian sunbird*
 
 A complete desktop for Arch Linux, built on Hyprland and Quickshell.
