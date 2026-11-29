@@ -15,6 +15,8 @@ One installer ISO, one shell, colours that follow your wallpaper.
 [![Hyprland](https://img.shields.io/badge/Hyprland-0C132F?style=for-the-badge&logo=hyprland&logoColor=91cef5)](https://hypr.land)
 [![Quickshell](https://img.shields.io/badge/Quickshell-0C132F?style=for-the-badge&logo=qt&logoColor=91cef5)](https://quickshell.outfoxxed.me)
 
+[![Download the ISO (1.7 GB)](https://img.shields.io/badge/Download_ISO-1.7_GB-f2b866?style=for-the-badge&logo=archlinux&logoColor=0C132F&labelColor=91cef5)](https://github.com/kopfror/Sunbird-dot/releases/download/v0.1.0/sunbird-2026.11.29-x86_64.iso)
+
 <kbd>[Install](#install)</kbd> &middot; <kbd>[Features](#features)</kbd> &middot; <kbd>[Shortcuts](#shortcuts)</kbd> &middot; <kbd>[Hardware](#hardware)</kbd> &middot; <kbd>[Credits](#credits-and-license)</kbd>
 
 </div>
@@ -81,7 +83,7 @@ already have.
 
 ### From the Sunbird ISO
 
-1. Download the latest ISO from [Releases](https://github.com/kopfror/Sunbird-dot/releases)
+1. [Download the ISO](https://github.com/kopfror/Sunbird-dot/releases/download/v0.1.0/sunbird-2026.11.29-x86_64.iso) (1.7 GB; all versions and checksums are on the [Releases](https://github.com/kopfror/Sunbird-dot/releases) page)
    (or build it yourself on Arch with `iso/build.sh`, which needs `archiso` and about 10 GB free).
 2. Write it to a USB stick in image (DD) mode with `dd`, Rufus (DD mode) or balenaEtcher, and boot from it.
 3. The installer opens by itself. Choose your network, keyboard, disk, drivers, time zone and account,

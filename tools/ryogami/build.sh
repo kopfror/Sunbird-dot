@@ -108,7 +108,12 @@ else
     echo ":: Fetching Ryoku @ ${RYOKU_COMMIT:0:12} from $RYOKU_REPO"
     git -C "$WORK_SRC" init -q
     git -C "$WORK_SRC" remote add origin "$RYOKU_REPO"
-    git -C "$WORK_SRC" fetch --depth 1 origin "$RYOKU_COMMIT"
+    # Only the folders the build uses: no other blobs are downloaded
+    # (the full Ryoku tree is large and slow on a weak connection).
+    git -C "$WORK_SRC" config core.sparseCheckout true
+    git -C "$WORK_SRC" sparse-checkout set --no-cone \
+        /ryoku/shell/ryogami/ /ryoku/shell/livewall/ /ryoku/assets/brand/ /LICENSE /ryoku/LICENSE
+    git -C "$WORK_SRC" fetch --depth 1 --filter=blob:none origin "$RYOKU_COMMIT"
     git -C "$WORK_SRC" checkout -q FETCH_HEAD
 fi
 
