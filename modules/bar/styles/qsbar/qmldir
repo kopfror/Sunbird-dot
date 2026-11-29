@@ -1,0 +1,9 @@
+singleton QsBarTheme 1.0 Theme.qml
+singleton Theme 1.0 Theme.qml
+Style 1.0 Style.qml
+BarPlugins 1.0 BarPlugins.qml
+BarSlot 1.0 BarSlot.qml
+VariantRoot 1.0 VariantRoot.qml
+StageFramedLayer 1.0 StageFramedLayer.qml
+DeferredFileView 1.0 DeferredFileView.qml
+PluginObjectSlot 1.0 PluginObjectSlot.qml

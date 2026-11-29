@@ -1,0 +1,8 @@
+[1;38;2;98;160;234m  Sunbird[0m  -  Arch Linux + Hyprland, ready to use
+
+  1. Connect to the internet (Wi-Fi: iwctl  -  cable: works by itself)
+  2. Type:  [1msunbird-install[0m
+
+  It asks for the disk, language, user name and password, then installs
+  everything. Reboot when it is done.
+

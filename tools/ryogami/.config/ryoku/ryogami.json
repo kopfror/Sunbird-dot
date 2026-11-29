@@ -1,0 +1,42 @@
+{
+  "colorSource": "matugen",
+  "components": {
+    "wallpaperSelector": {
+      "displayMode": "slices",
+      "lastAppliedKey": "wallhaven-yqv2wx",
+      "layout": "slices",
+      "sliceWobble": false,
+      "sliceWobbleStrength": 0
+    }
+  },
+  "compositor": "hyprland",
+  "externalWallpaperCommand": "~/.config/quickshell/sunbird/scripts/apply-wallpaper.sh \"$path\"",
+  "features": {
+    "matugen": false,
+    "steam": false,
+    "wallhaven": false
+  },
+  "filterBar": {
+    "last": {
+      "sort": "color",
+      "type": "static"
+    }
+  },
+  "general": {
+    "closeOnSelection": true,
+    "filterBarAlwaysVisible": true,
+    "notifyOnWallpaperChange": false,
+    "reopenAtLastSelection": false
+  },
+  "integrations": [],
+  "paths": {
+    "videoWallpaper": "~/livewalls",
+    "wallpaper": "~/Wallpapers"
+  },
+  "selector": {
+    "livePreview": true
+  },
+  "theme": {
+    "policy": "wallpaper"
+  }
+}

@@ -1,0 +1,14 @@
+module qs.modules.dock
+Dock 1.0 Dock.qml
+singleton DockService 1.0 DockService.qml
+DockSurface 1.0 DockSurface.qml
+DockBand 1.0 DockBand.qml
+DockItem 1.0 DockItem.qml
+DockItemChrome 1.0 DockItemChrome.qml
+DockBackdrop 1.0 DockBackdrop.qml
+DockMedia 1.0 DockMedia.qml
+DockMenu 1.0 DockMenu.qml
+DockMenuOverlay 1.0 DockMenuOverlay.qml
+singleton Motion 1.0 Motion.qml
+singleton Perf 1.0 Perf.qml
+singleton I18n 1.0 I18n.qml

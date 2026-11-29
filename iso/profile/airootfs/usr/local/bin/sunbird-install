@@ -1,0 +1,2210 @@
+#!/usr/bin/env python3
+"""Sunbird installer (runs on the Sunbird ISO).
+
+A friendly terminal menu: arrows or W/A/S/D to move, Enter to choose,
+Esc / Backspace to go back. It asks for the disk (whole disk, or the free
+space next to another system such as Windows), keyboard, time zone, user
+name and password, shows a summary, then runs archinstall with everything
+filled in. Sunbird finishes the per-user setup at the first login.
+"""
+import curses
+import json
+import os
+import re
+import shlex
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+BASE = "/usr/share/sunbird-iso/archinstall.json"
+MIN_FREE_MIB = 25 * 1024          # at least 25 GiB to install
+ESP_MIB = 1024                    # our boot partition
+ACCENT = 1
+DIM = 2
+WARN = 3
+OK = 4
+
+# ----------------------------------------------------------------- helpers
+
+def sh(*cmd):
+    try:
+        return subprocess.run(cmd, capture_output=True, text=True, timeout=20).stdout
+    except Exception:
+        return ""
+
+
+def sync_clock(force=False):
+    """Set the system clock from an HTTPS server Date header (handles blocked NTP and dead CMOS)."""
+    if not force and sh("timedatectl", "show", "--property=NTPSynchronized", "--value").strip() == "yes":
+        return False
+    # -k is intentional here: a dead CMOS battery breaks TLS date checks before the clock is fixed.
+    head = sh("curl", "-ksI", "--connect-timeout", "5", "--max-time", "8",
+              "https://geo.mirror.pkgbuild.com/core/os/x86_64/core.db") \
+        or sh("curl", "-ksI", "--connect-timeout", "5", "--max-time", "8", "https://archlinux.org")
+    m = re.search(r"^date:\s*(.+?)\s*$", head, re.I | re.M)
+    if not m:
+        return False
+    srv = sh("date", "-u", "-d", m.group(1), "+%s").strip()
+    if not srv.isdigit():
+        return False
+    if force or abs(int(srv) - int(time.time())) > 300:
+        subprocess.run(["date", "-s", m.group(1)], capture_output=True)
+        subprocess.run(["hwclock", "--systohc"], capture_output=True)
+        return True
+    return False
+
+
+def online():
+    """Verify real HTTPS mirror reachability (works even when ICMP ping is blocked)."""
+    def probe(url):
+        try:
+            return subprocess.run(
+                ["curl", "-fsSI", "--connect-timeout", "3", "--max-time", "4", "-o", "/dev/null", url],
+                capture_output=True, timeout=8,
+            ).returncode == 0
+        except (subprocess.TimeoutExpired, OSError):
+            return False
+
+    for url in ("https://geo.mirror.pkgbuild.com/core/os/x86_64/core.db", "https://archlinux.org"):
+        if probe(url):
+            return True
+    # Retry once if a wildly wrong CMOS clock caused TLS verification to fail.
+    if sync_clock(force=True):
+        return probe("https://geo.mirror.pkgbuild.com/core/os/x86_64/core.db")
+    return False
+
+
+def geo_lookup(zones):
+    """Return (timezone, 2-letter country code) from geo-IP; falls back to ('UTC', '')."""
+    tz, country = "", ""
+    for url, tz_key, cc_key in (
+        ("https://ipapi.co/json/", "timezone", "country_code"),
+        ("http://ip-api.com/json/?fields=timezone,countryCode", "timezone", "countryCode"),
+    ):
+        raw = sh("curl", "-s", "--connect-timeout", "3", "--max-time", "4", url).strip()
+        if not raw:
+            continue
+        try:
+            data = json.loads(raw)
+        except ValueError:
+            continue
+        if isinstance(data, dict):
+            if not tz and data.get(tz_key) in zones:
+                tz = data[tz_key]
+            cc = str(data.get(cc_key) or "").strip().upper()
+            if not country and re.fullmatch(r"[A-Z]{2}", cc):
+                country = cc
+        if tz and country:
+            break
+    return tz or "UTC", country
+
+
+def _reflector_run(extra_args, timeout):
+    """Run reflector into a temp file; return (file text, server lines) or ('', [])."""
+    fd, tmp = tempfile.mkstemp(prefix="sunbird-mirror-")
+    os.close(fd)
+    try:
+        cmd = ["reflector", *extra_args, "--latest", "20", "--protocol", "https",
+               "--sort", "rate", "--fastest", "8", "--download-timeout", "4", "--save", tmp]
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        if r.returncode != 0:
+            return "", []
+        text = open(tmp, encoding="utf-8", errors="replace").read()
+        servers = [ln.strip() for ln in text.splitlines() if re.match(r"^\s*Server\s*=", ln)]
+        return (text, servers) if servers else ("", [])
+    except (subprocess.TimeoutExpired, OSError):
+        return "", []
+    finally:
+        try:
+            os.remove(tmp)
+        except OSError:
+            pass
+
+
+def rank_mirrors(country=None, mirrorlist="/etc/pacman.d/mirrorlist", total_timeout=40):
+    """Rank fast HTTPS mirrors with reflector, preferring country then worldwide.
+    Keeps the existing mirrorlist untouched if reflector fails or times out."""
+    if not shutil.which("reflector"):
+        return False
+    deadline = time.monotonic() + total_timeout
+    best_text, country_text, country_servers = "", "", []
+    cc = (country or "").strip().upper()
+    if re.fullmatch(r"[A-Z]{2}", cc):
+        budget = max(5.0, min(20.0, deadline - time.monotonic()))
+        country_text, country_servers = _reflector_run(["--country", cc], budget)
+        if len(country_servers) >= 3:
+            best_text = country_text
+    if not best_text:
+        left = deadline - time.monotonic()
+        if left >= 5.0:
+            world_text, world_servers = _reflector_run([], left)
+            if world_servers:
+                # If country had 1-2 working mirrors, keep them first ahead of worldwide backups.
+                extra = [s for s in country_servers if s not in world_servers]
+                best_text = ("\n".join(extra) + "\n\n" + world_text) if extra else world_text
+        if not best_text and country_servers:
+            best_text = country_text
+    if not best_text:
+        return False
+    tmp_out = ""
+    try:
+        mdir = os.path.dirname(os.path.abspath(mirrorlist))
+        fd, tmp_out = tempfile.mkstemp(prefix=".mirrorlist.", dir=mdir)
+        try:
+            os.write(fd, best_text.encode("utf-8"))
+        finally:
+            os.close(fd)
+        os.chmod(tmp_out, 0o644)
+        os.replace(tmp_out, mirrorlist)
+        return True
+    except OSError:
+        if tmp_out:
+            try:
+                os.remove(tmp_out)
+            except OSError:
+                pass
+        return False
+
+
+def secure_boot_on():
+    """True when UEFI Secure Boot is currently enabled."""
+    path = "/sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c"
+    try:
+        data = open(path, "rb").read()
+        return len(data) >= 5 and data[-1] == 1
+    except OSError:
+        return False
+
+
+def has_vmd():
+    """True when an Intel Volume Management Device (VMD/RST) controller is present."""
+    return "Volume Management Device" in sh("lspci")
+
+
+def human(mib):
+    return f"{mib / 1024:.1f} GB" if mib >= 1024 else f"{mib} MB"
+
+
+def boot_disk():
+    """The USB stick Sunbird was started from (never offered), including Ventoy/dm layers."""
+    src = sh("findmnt", "-nro", "SOURCE", "/run/archiso/bootmnt").strip().splitlines()
+    if not src:
+        return ""
+    dev = src[0].split()[0]
+    # Walk the inverse block tree so Ventoy (dm/loop) resolves to its underlying USB disk.
+    bottom = ""
+    for line in sh("lsblk", "-snpo", "NAME,TYPE", dev).splitlines():
+        parts = line.split()
+        if len(parts) >= 2 and parts[1] == "disk":
+            bottom = os.path.basename(parts[0])
+    if bottom:
+        return bottom
+    pk = sh("lsblk", "-no", "PKNAME", dev).strip().splitlines()
+    if pk and pk[0].strip():
+        return pk[0].strip()
+    m = re.match(r"/dev/([a-z]+|nvme\d+n\d+|mmcblk\d+)", dev)
+    return m.group(1) if m else ""
+
+
+def disks():
+    data = json.loads(sh("lsblk", "-J", "-b", "-o", "NAME,SIZE,TYPE,MODEL,TRAN,FSTYPE,LABEL,PARTTYPENAME,RM") or "{}")
+    skip = boot_disk()
+    out = []
+    for d in data.get("blockdevices", []):
+        name = d.get("name") or ""
+        if (d.get("type") != "disk" or name == skip or not int(d.get("size") or 0)
+                or name.startswith(("zram", "loop", "sr", "nbd"))
+                or (name.startswith("mmcblk") and name.endswith(("boot0", "boot1", "rpmb")))):
+            continue
+        parts = d.get("children") or []
+        oses, bitlocker = set(), False
+        for p in parts:
+            fs, label, ptype = (p.get("fstype") or ""), (p.get("label") or ""), (p.get("parttypename") or "")
+            if fs.lower() == "bitlocker":
+                bitlocker = True
+                oses.add("Windows")
+            elif fs == "ntfs" or ("Microsoft basic data" in ptype and fs):
+                oses.add("Windows")
+            elif fs in ("ext4", "btrfs", "xfs"):
+                oses.add("Linux")
+        out.append({
+            "name": name, "path": "/dev/" + name,
+            "mib": int(d["size"]) // (1024 * 1024),
+            "model": (d.get("model") or "Disk").strip(),
+            "tran": (d.get("tran") or "").upper(),
+            "parts": len(parts), "oses": sorted(oses), "bitlocker": bitlocker,
+            "free": free_areas("/dev/" + name),
+            "layout": layout("/dev/" + name, parts),
+            "sector": int((open(f"/sys/block/{name}/queue/logical_block_size").read().strip()
+                          if os.path.exists(f"/sys/block/{name}/queue/logical_block_size") else "512")),
+        })
+    return sorted(out, key=lambda d: d["tran"] == "USB")      # inside disks first
+
+
+def free_areas(path):
+    """Unallocated areas (MiB, aligned) big enough for Sunbird."""
+    out = sh("parted", "-m", "-s", path, "unit", "MiB", "print", "free")
+    areas = []
+    for line in out.splitlines():
+        f = line.rstrip(";").split(":")
+        if len(f) >= 5 and f[4] == "free":
+            start = int(float(f[1].rstrip("MiB")) + 0.999) + 1     # round up, keep 1 MiB gap
+            # Leave 64 MiB at the end: some USB enclosures report a huge "optimal
+            # I/O size" (32 MiB on a Silicon-Power case), and partition ends get
+            # rounded up to it, past the backup GPT header at the end of the disk.
+            end = int(float(f[2].rstrip("MiB"))) - 64
+            if end - start >= MIN_FREE_MIB:
+                areas.append((start, end - start))
+    return areas
+
+
+def layout(path, parts):
+    """The disk in order: partitions and free gaps, for the picture."""
+    out = sh("parted", "-m", "-s", path, "unit", "MiB", "print", "free")
+    info = {p["name"]: p for p in parts}
+    segs = []
+    for line in out.splitlines():
+        f = line.rstrip(";").split(":")
+        if len(f) < 5 or not f[0].isdigit() and f[4] != "free":
+            continue
+        try:
+            mib = int(float(f[3].rstrip("MiB")))
+        except ValueError:
+            continue
+        if f[4] == "free":
+            if mib >= 64:
+                segs.append(("free", mib, "free"))
+            continue
+        fs = f[4]
+        kind = "windows" if fs == "ntfs" else ("linux" if fs in ("ext4", "btrfs", "xfs") else "other")
+        label = {"windows": "Windows", "linux": "Linux"}.get(kind) or \
+            ("EFI boot" if fs == "fat32" else "reserved" if mib < 64 else fs or "partition")
+        if kind == "windows" and mib < 2048:
+            kind, label = "other", "recovery"
+        segs.append((kind, mib, label))
+    return segs
+
+
+def size(mib, sector):
+    return {"sector_size": {"unit": "B", "value": sector}, "unit": "MiB", "value": int(mib)}
+
+
+def part(start, length, sector, fs, mount, flags, ptype, n):
+    return {
+        "btrfs": [], "dev_path": None, "flags": flags, "fs_type": fs,
+        "mount_options": [], "mountpoint": mount, "obj_id": f"sunbird-{n}",
+        "start": size(start, sector), "size": size(length, sector),
+        "status": "create", "type": ptype,
+    }
+
+
+def disk_config(disk, area):
+    """area = None: erase the whole disk; else (start_mib, length_mib)."""
+    sec = disk["sector"]
+    if area is None:
+        start, length, wipe, ctype = 1, disk["mib"] - 66, True, "default_layout"   # 64 MiB clear at the end (see free_areas)
+    else:
+        start, length = area
+        wipe, ctype = False, "manual_partitioning"
+    return {
+        "config_type": ctype,
+        "device_modifications": [{
+            "device": disk["path"], "wipe": wipe,
+            "partitions": [
+                part(start, ESP_MIB, sec, "fat32", "/boot", ["boot", "esp"], "primary", 1),
+                part(start + ESP_MIB, length - ESP_MIB, sec, "ext4", "/", [], "primary", 2),
+            ],
+        }],
+    }
+
+
+# ---------------------------------------------------------------- the UI
+
+LOGO = {
+    "S": [" ████", "█    ", " ███ ", "    █", "████ "],
+    "U": ["█   █", "█   █", "█   █", "█   █", " ███ "],
+    "N": ["█   █", "██  █", "█ █ █", "█  ██", "█   █"],
+    "B": ["████ ", "█   █", "████ ", "█   █", "████ "],
+    "I": ["███", " █ ", " █ ", " █ ", "███"],
+    "R": ["████ ", "█   █", "████ ", "█  █ ", "█   █"],
+    "D": ["████ ", "█   █", "█   █", "█   █", "████ "],
+}
+STEPS = ["welcome", "network", "keyboard", "disk", "drivers", "time zone", "account", "review"]
+ICONS = {"done": "✓", "now": "●", "todo": "○"}
+
+
+class UI:
+    def __init__(self, scr):
+        self.scr = scr
+        self.values = {}
+        self.cur = 0
+        curses.curs_set(0)
+        try:
+            curses.set_escdelay(25)
+        except AttributeError:
+            pass
+        curses.start_color()
+        curses.use_default_colors()
+        many = curses.COLORS >= 256
+        curses.init_pair(ACCENT, 75 if many else curses.COLOR_CYAN, -1)     # light blue
+        curses.init_pair(DIM, 244 if many else curses.COLOR_WHITE, -1)
+        curses.init_pair(WARN, 209 if many else curses.COLOR_RED, -1)
+        curses.init_pair(OK, 114 if many else curses.COLOR_GREEN, -1)
+        curses.init_pair(5, 67 if many else curses.COLOR_BLUE, -1)          # windows / other
+        curses.init_pair(6, 108 if many else curses.COLOR_GREEN, -1)        # linux
+        curses.init_pair(7, 238 if many else curses.COLOR_BLACK, -1)        # free
+        # filled blocks for the disk bar: (text colour, block colour)
+        for n, fg, bg, bg8 in ((8, 231, 61, curses.COLOR_BLUE),      # windows
+                               (9, 16, 108, curses.COLOR_GREEN),     # linux
+                               (10, 231, 242, curses.COLOR_WHITE),   # other
+                               (11, 246, 236, curses.COLOR_BLACK),   # free
+                               (12, 16, 75, curses.COLOR_CYAN)):     # sunbird
+            curses.init_pair(n, fg if many else curses.COLOR_BLACK if bg8 != curses.COLOR_BLACK else curses.COLOR_WHITE,
+                             bg if many else bg8)
+
+    def put(self, y, x, text, attr=0):
+        h, w = self.scr.getmaxyx()
+        if 0 <= y < h - 1 and x < w - 1:
+            try:
+                self.scr.addstr(y, max(0, x), text[: max(0, w - 1 - x)], attr)
+            except curses.error:
+                pass
+
+    def box(self, y, x, hgt, wid, title=""):
+        a = curses.color_pair(DIM)
+        self.put(y, x, "╭" + "─" * (wid - 2) + "╮", a)
+        for k in range(1, hgt - 1):
+            self.put(y + k, x, "│", a)
+            self.put(y + k, x + wid - 1, "│", a)
+        self.put(y + hgt - 1, x, "╰" + "─" * (wid - 2) + "╯", a)
+        if title:
+            self.put(y, x + 2, f" {title} ", a)
+
+    def frame(self, title, lines, step=None):
+        """Logo, progress, steps panel on the left, content box on the right.
+        Returns (y, x, width) where options can start inside the box."""
+        if step is not None:
+            self.cur = step
+        s = self.scr
+        s.erase()
+        h, w = s.getmaxyx()
+        # Compact chrome on short/narrow console fallback (e.g. 80x24 VT) so menus never clip.
+        compact = h < 28
+        if compact:
+            hdr = f"SUNBIRD  ·  step {self.cur + 1}/{len(STEPS)} ({STEPS[self.cur]})"
+            self.put(0, max(1, (w - len(hdr)) // 2), hdr, curses.color_pair(ACCENT) | curses.A_BOLD)
+            top = 2
+        else:
+            word = "SUNBIRD"
+            rows = ["  ".join(LOGO[c][r] for c in word) for r in range(5)]
+            lx = (w - len(rows[0])) // 2
+            for r, row in enumerate(rows):
+                self.put(1 + r, lx, row, curses.color_pair(ACCENT) | curses.A_BOLD)
+            tag = "Arch Linux · Hyprland · the Palestine sunbird"
+            self.put(7, (w - len(tag)) // 2, tag, curses.color_pair(DIM))
+            bw = 36
+            done = int(bw * (self.cur) / (len(STEPS) - 1))
+            bx = (w - bw - 6) // 2
+            self.put(8, bx, "━" * done, curses.color_pair(ACCENT) | curses.A_BOLD)
+            self.put(8, bx + done, "━" * (bw - done), curses.color_pair(7))
+            self.put(8, bx + bw + 2, f"{self.cur + 1}/{len(STEPS)}", curses.color_pair(DIM))
+            top = 10
+        ph = max(10, h - top - 3)
+        show_rail = w >= 92 and ph >= len(STEPS) + 4
+        if show_rail:
+            lw = 30
+            cw = min(84, w - lw - 8)
+            left = max(2, (w - lw - cw - 2) // 2)
+            right = left + lw + 2
+            self.box(top, left, ph, lw, "install steps")
+            for k, name in enumerate(STEPS):
+                state = "done" if k < self.cur else ("now" if k == self.cur else "todo")
+                attr = {"done": curses.color_pair(OK), "now": curses.color_pair(ACCENT) | curses.A_BOLD,
+                        "todo": curses.color_pair(DIM)}[state]
+                self.put(top + 2 + k, left + 2, f"{ICONS[state]} {name}", attr)
+                v = self.values.get(name, "")
+                if v:
+                    self.put(top + 2 + k, left + 15, v[: lw - 17], curses.color_pair(DIM))
+        else:
+            cw = min(84, max(36, w - 4))
+            right = max(1, (w - cw) // 2)
+        self.box(top, right, ph, cw)
+        self.bottom = top + ph - 2
+        self.put(top + 1, right + 3, title[: cw - 6], curses.color_pair(ACCENT) | curses.A_BOLD)
+        y = top + 3
+        for ln in lines:
+            for chunk in wrap(ln, cw - 6):
+                self.put(y, right + 3, chunk)
+                y += 1
+        return y + 1, right + 3, cw - 6
+
+    def footer(self, text):
+        h, w = self.scr.getmaxyx()
+        self.put(h - 2, (w - len(text)) // 2, text, curses.color_pair(DIM))
+
+    def menu(self, title, text, options, step=None, danger=False, extra=None, search=False, start=0):
+        """options: list of (label, detail). Returns index or -1 for back.
+        extra(ui, y, x, width, index) draws something for the highlighted one.
+        search: typing filters the list (then W/A/S/D are letters, use the arrows)."""
+        i, q = start, ""
+        while True:
+            view = [k for k, (l, d) in enumerate(options) if q.lower() in (l + " " + d).lower()] \
+                if search else list(range(len(options)))
+            i = max(0, min(i, len(view) - 1))
+            y, x, cw = self.frame(title, text, step)
+            if extra and view:
+                y = extra(self, y, x, cw, view[i]) + 1
+            if search:
+                self.put(y, x, "Search: ", curses.color_pair(DIM))
+                self.put(y, x + 8, q + "▏", curses.color_pair(ACCENT) | curses.A_BOLD)
+                if not view:
+                    self.put(y + 2, x, "Nothing matches.", curses.color_pair(DIM))
+                y += 2
+            per = 2 if any(d for _, d in options) else 1
+            fit = max(1, (self.bottom - y + 1) // per)
+            first = max(0, min(i - fit // 2, len(view) - fit))
+            for pos in range(first, min(len(view), first + fit)):
+                label, detail = options[view[pos]]
+                sel = pos == i
+                attr = (curses.color_pair(WARN if danger and sel else ACCENT) | curses.A_BOLD) if sel else 0
+                self.put(y, x, (("› " if sel else "  ") + label)[:cw], attr)
+                y += 1
+                if per == 2:
+                    self.put(y, x + 2, detail[: cw - 2], curses.color_pair(DIM))
+                    y += 1
+            if first > 0 or first + fit < len(view):
+                self.put(self.bottom, x + cw - 12, f"{i + 1} of {len(view)}", curses.color_pair(DIM))
+            self.footer("Type to search     ↑↓  move     Enter  choose     Esc  back" if search else
+                        "↑↓ / W S  move     Enter / D  choose     Esc / A  back")
+            self.scr.refresh()
+            c = self.scr.get_wch()
+            key = c if isinstance(c, int) else -1
+            ch = c if isinstance(c, str) else ""
+            letters = "" if search else ch.lower()
+            if key == curses.KEY_UP or letters == "w":
+                i = (i - 1) % max(1, len(view))
+            elif key == curses.KEY_DOWN or letters == "s":
+                i = (i + 1) % max(1, len(view))
+            elif key == curses.KEY_PPAGE:
+                i = max(0, i - fit)
+            elif key == curses.KEY_NPAGE:
+                i = min(len(view) - 1, i + fit)
+            elif key in (curses.KEY_ENTER, curses.KEY_RIGHT) or ch in ("\n", "\r") or letters == "d":
+                if view:
+                    return view[i]
+            elif ch == "\x1b" or key == curses.KEY_LEFT or letters == "a":
+                if q:
+                    q = ""
+                else:
+                    return -1
+            elif key == curses.KEY_BACKSPACE or ch in ("\x7f", "\b"):
+                if search and q:
+                    q = q[:-1]
+                elif not search:
+                    return -1
+            elif search and ch and ch.isprintable():
+                q += ch
+                i = 0
+
+    def ask(self, title, text, prompt, secret=False, default="", step=None, check=None):
+        value = default
+        err = ""
+        curses.curs_set(1)
+        while True:
+            y, x, cw = self.frame(title, text, step)
+            self.put(y, x, prompt + " ", curses.A_BOLD)
+            shown = "•" * len(value) if secret else value
+            self.put(y, x + len(prompt) + 1, shown, curses.color_pair(ACCENT))
+            if err:
+                self.put(y + 2, x, err, curses.color_pair(WARN))
+            self.footer("Type, then Enter     Esc  back")
+            try:
+                self.scr.move(y, x + len(prompt) + 1 + len(shown))
+            except curses.error:
+                pass
+            self.scr.refresh()
+            c = self.scr.get_wch()
+            if c in ("\n", "\r", curses.KEY_ENTER):
+                err = check(value) if check else ""
+                if not err:
+                    curses.curs_set(0)
+                    return value
+            elif c == "\x1b":
+                curses.curs_set(0)
+                return None
+            elif c in (curses.KEY_BACKSPACE, "\x7f", "\b"):
+                value = value[:-1]
+            elif isinstance(c, str) and c.isprintable():
+                value += c
+
+    def message(self, title, text, step=None):
+        self.frame(title, text, step)
+        self.footer("Press any key")
+        self.scr.refresh()
+        self.scr.getch()
+
+
+def disk_bar(disk, area):
+    """Segments for the bar: (kind, mib, label). kind: windows/linux/other/free/sunbird."""
+    segs = []
+    for kind, mib, label in disk.get("layout", []):
+        segs.append((kind, mib, label))
+    if area is None:
+        return [("sunbird", disk["mib"], "Sunbird (whole disk)")]
+    out = []
+    for kind, mib, label in segs:
+        if kind == "free" and abs(mib - area[1]) < 72:
+            out.append(("sunbird", mib, "Sunbird"))
+        else:
+            out.append((kind, mib, label))
+    return out
+
+
+BLOCK = {"windows": 8, "linux": 9, "other": 10, "free": 11, "sunbird": 12}
+
+
+def widths(segs, width):
+    """Share width between segments; every segment gets at least one cell."""
+    total = sum(m for _, m, _ in segs) or 1
+    ws = [max(1, round(width * m / total)) for _, m, _ in segs]
+    while sum(ws) > width:
+        ws[ws.index(max(ws))] -= 1
+    while sum(ws) < width:
+        ws[ws.index(max(ws))] += 1
+    return ws
+
+
+def bar_row(ui, y, x, width, segs):
+    """A two-line bar of coloured blocks with the name and size written inside."""
+    cx = x
+    for (kind, mib, label), n in zip(segs, widths(segs, width)):
+        attr = curses.color_pair(BLOCK.get(kind, 10))
+        name, sz = (label if kind != "free" else "free space"), human(mib)
+        top = name if len(name) <= n - 2 else ""
+        bot = sz if len(sz) <= n - 2 else ""
+        if kind == "sunbird":
+            attr |= curses.A_BOLD
+        ui.put(y, cx, top.center(n), attr)
+        ui.put(y + 1, cx, bot.center(n), attr)
+        cx += n
+
+
+def draw_bar(ui, y, x, width, disk, area):
+    """The highlighted disk, now and after: what stays, what Sunbird takes."""
+    ui.put(y, x, f"/dev/{disk['name']}  ·  {human(disk['mib'])}  ·  {disk['model']}", curses.A_BOLD)
+    bw = width - 7
+    now = [(k, m, l) for k, m, l in disk.get("layout", [])] or [("free", disk["mib"], "free")]
+    ui.put(y + 2, x, "now", curses.color_pair(DIM))
+    bar_row(ui, y + 2, x + 7, bw, now)
+    ui.put(y + 5, x, "after", curses.color_pair(ACCENT) | curses.A_BOLD)
+    bar_row(ui, y + 5, x + 7, bw, disk_bar(disk, area))
+    if area is None:
+        note, attr = "Everything on this disk is deleted.", curses.color_pair(WARN) | curses.A_BOLD
+    else:
+        kept = [l for k, m, l in now if k in ("windows", "linux")]
+        note = f"Sunbird takes the free space ({human(area[1])})." + \
+            (f" {', '.join(kept)} stays as it is." if kept else " Nothing else is touched.")
+        attr = curses.color_pair(OK)
+    ui.put(y + 8, x, note[:width], attr)
+    return y + 9
+
+
+def where(d):
+    return "External (USB)" if d["tran"] == "USB" else ("Internal " + d["tran"]).strip()
+
+
+def pick_disk(ui, ds, step):
+    """Every disk as a card with its own bar. Returns index or -1."""
+    i = 0
+    while True:
+        y, x, cw = ui.frame("Choose a disk", ["Every disk in this computer. The USB stick Sunbird started "
+                                              "from is not shown."], step)
+        for k, d in enumerate(ds):
+            sel = k == i
+            mark = "›" if sel else " "
+            attr = curses.color_pair(ACCENT) | curses.A_BOLD if sel else curses.A_BOLD
+            ui.put(y, x, f"{mark} {where(d)}  ·  {d['model']}  ·  {human(d['mib'])}", attr)
+            ui.put(y, x + cw - len(d["path"]), d["path"], curses.color_pair(DIM))
+            now = d.get("layout") or [("free", d["mib"], "free")]
+            bar_row(ui, y + 1, x + 2, cw - 2, now)
+            has = ", ".join(d["oses"]) if d["oses"] else \
+                ("other partitions" if any(k != "free" and m >= 64 for k, m, _ in now) else "empty")
+            free = sum(l for _, l in d["free"])
+            info = f"has: {has}   ·   free space: {human(free) if free else 'none'}"
+            ui.put(y + 3, x + 2, info[: cw - 2], curses.color_pair(DIM))
+            y += 5
+        ui.footer("↑↓ / W S  move     Enter / D  choose     Esc / A  back")
+        ui.scr.refresh()
+        c = ui.scr.getch()
+        if c in (curses.KEY_UP, ord("w"), ord("W")):
+            i = (i - 1) % len(ds)
+        elif c in (curses.KEY_DOWN, ord("s"), ord("S")):
+            i = (i + 1) % len(ds)
+        elif c in (10, 13, curses.KEY_ENTER, ord("d"), ord("D"), curses.KEY_RIGHT):
+            return i
+        elif c in (27, curses.KEY_BACKSPACE, 127, 8, ord("a"), ord("A"), curses.KEY_LEFT):
+            return -1
+
+
+def wrap(text, width):
+    words, line, out = text.split(" "), "", []
+    for wd in words:
+        if len(line) + len(wd) + 1 > width:
+            out.append(line)
+            line = wd
+        else:
+            line = (line + " " + wd).strip()
+    out.append(line)
+    return out
+
+
+# ------------------------------------------------------------- the steps
+
+KB_FILE = "/tmp/sunbird-keyboard"      # read by /root/.zlogin to restart the screen with it
+CONSOLE = {"gb": "uk", "ch": "sg", "se": "sv-latin1", "pt": "pt-latin1", "br": "br-abnt2",
+           "latam": "la-latin1", "ir": "fa", "ee": "et", "ge": "ge", "is": "is-latin1"}
+
+
+def keyboards():
+    """Every keyboard layout xkb knows, as (code, name); English (US) first."""
+    out = []
+    try:
+        section = False
+        for line in open("/usr/share/X11/xkb/rules/base.lst"):
+            if line.startswith("!"):
+                section = line.strip() == "! layout"
+                continue
+            if section and line.strip():
+                code, name = line.split(None, 1)
+                if code != "custom":
+                    out.append((code, name.strip()))
+    except OSError:
+        pass
+    if not out:
+        out = [("us", "English (US)"), ("gb", "English (UK)"), ("ara", "Arabic"), ("de", "German"),
+               ("fr", "French"), ("es", "Spanish"), ("it", "Italian"), ("tr", "Turkish")]
+    out.sort(key=lambda kv: (kv[0] != "us", kv[1].lower()))
+    return out
+
+
+def console_keymap(code):
+    """The text-console keymap for an xkb layout (consoles have no Arabic etc.: they use US)."""
+    have = set(sh("localectl", "list-keymaps").split())
+    km = CONSOLE.get(code, code)
+    return km if km in have else "us"
+
+
+def in_window():
+    return bool(os.environ.get("WAYLAND_DISPLAY"))
+
+
+# ----------------------------------------------------------------- Wi-Fi
+# The ISO uses iwd. Networks are read over D-Bus (busctl, JSON) and joined
+# with iwctl, so nobody has to type iwctl commands.
+
+def iwd_objects():
+    try:
+        out = json.loads(sh("busctl", "--json=short", "call", "net.connman.iwd", "/",
+                            "org.freedesktop.DBus.ObjectManager", "GetManagedObjects"))
+        return out["data"][0]
+    except (ValueError, KeyError, IndexError, TypeError):
+        return {}
+
+
+def wifi_device():
+    """(device name, station path) of the first Wi-Fi card, or (None, None)."""
+    subprocess.run(["rfkill", "unblock", "wifi"], capture_output=True)
+    objs = iwd_objects()
+    for path, ifaces in sorted(objs.items()):
+        if "net.connman.iwd.Station" in ifaces and "net.connman.iwd.Device" in ifaces:
+            return ifaces["net.connman.iwd.Device"]["Name"]["data"], path
+    return None, None
+
+
+def wifi_scan(dev):
+    subprocess.run(["iwctl", "station", dev, "scan"], capture_output=True, timeout=10)
+
+
+def wifi_networks(station):
+    """[(name, security, bars 1-4, connected)], strongest first."""
+    objs = iwd_objects()
+    try:
+        ordered = json.loads(sh("busctl", "--json=short", "call", "net.connman.iwd", station,
+                                "net.connman.iwd.Station", "GetOrderedNetworks"))["data"][0]
+    except (ValueError, KeyError, IndexError, TypeError):
+        ordered = []
+    out = []
+    for path, strength in ordered:
+        net = objs.get(path, {}).get("net.connman.iwd.Network", {})
+        name = net.get("Name", {}).get("data", "")
+        if not name:
+            continue
+        dbm = strength / 100
+        bars = 4 if dbm > -60 else 3 if dbm > -67 else 2 if dbm > -75 else 1
+        out.append((name, net.get("Type", {}).get("data", "psk"), bars,
+                    bool(net.get("Connected", {}).get("data", False))))
+    return out
+
+
+def wifi_connect(dev, name, password):
+    cmd = ["iwctl"] + (["--passphrase", password] if password else []) + ["station", dev, "connect", name]
+    try:
+        r = subprocess.run(cmd, capture_output=True, text=True, timeout=30)
+    except subprocess.TimeoutExpired:
+        return False
+    if r.returncode != 0:
+        return False
+    for _ in range(15):                      # wait for an address and the internet
+        if online():
+            return True
+        time.sleep(1)
+    return online()
+
+
+def wifi_status(dev=None):
+    """(connected SSID, security string) from iwd, or (None, '') on cable/offline."""
+    if dev is None:
+        dev = wifi_device()[0]
+    if not dev:
+        return None, ""
+    text = re.sub(r"\x1b\[[0-9;]*m", "", sh("iwctl", "station", dev, "show"))
+    m = re.search(r"Connected network\s+(.+?)\s*$", text, re.M)
+    if not m:
+        return None, ""
+    sm = re.search(r"Security\s+(.+?)\s*$", text, re.M)
+    return m.group(1), (sm.group(1) if sm else "")
+
+
+def iwd_decode_stem(stem):
+    """Decode an iwd profile filename stem ('=hex' for spaces/odd chars, else plain SSID)."""
+    if stem.startswith("="):
+        try:
+            return bytes.fromhex(stem[1:]).decode("utf-8")
+        except ValueError:
+            return ""
+    return stem
+
+
+def read_iwd_profile(ssid, iwd_dir="/var/lib/iwd"):
+    """Read /var/lib/iwd/ for ssid. Returns (kind, passphrase, psk_hex) or (None, '', '')."""
+    try:
+        entries = sorted(os.listdir(iwd_dir))
+    except OSError:
+        return None, "", ""
+    open_hit = False
+    for fname in entries:
+        stem, ext = os.path.splitext(fname)
+        if ext not in (".psk", ".open") or iwd_decode_stem(stem) != ssid:
+            continue
+        if ext == ".open":
+            open_hit = True
+            continue
+        passphrase, psk_hex, section = "", "", ""
+        try:
+            with open(os.path.join(iwd_dir, fname), encoding="utf-8", errors="replace") as f:
+                for raw in f:
+                    line = raw.rstrip("\r\n")
+                    s = line.strip()
+                    if s.startswith("[") and s.endswith("]"):
+                        section = s[1:-1]
+                    elif section == "Security" and "=" in line:
+                        k, v = line.split("=", 1)
+                        k = k.strip()
+                        if k == "Passphrase" and v:
+                            passphrase = v
+                        elif k == "PreSharedKey" and v:
+                            psk_hex = v
+        except OSError:
+            continue
+        if passphrase or psk_hex:
+            return "psk", passphrase, psk_hex
+    return ("open", "", "") if open_hit else (None, "", "")
+
+
+def wifi_key_mgmt(security, fallback_sec=""):
+    """Map iwd security info to NetworkManager key-mgmt: 'sae', 'wpa-psk', 'open', or None."""
+    sec = (security or "").lower()
+    if "enterprise" in sec or "802.1x" in sec or "8021x" in sec or fallback_sec == "8021x":
+        return None
+    if "wpa3" in sec or "sae" in sec:
+        return "sae"
+    if "open" in sec or sec == "none" or (not sec and fallback_sec == "open"):
+        return "open"
+    return "wpa-psk"
+
+
+def collect_wifi_profile(remembered=None, iwd_dir="/var/lib/iwd"):
+    """Build Wi-Fi carryover info for the active iwd connection, or None on cable."""
+    ssid, security = wifi_status()
+    if not ssid:
+        return None
+    iwd_kind, iwd_pass, iwd_hex = read_iwd_profile(ssid, iwd_dir)
+    rem = remembered if (remembered and remembered.get("ssid") == ssid) else {}
+    km = wifi_key_mgmt(security, rem.get("sec") or iwd_kind or "")
+    if km is None:
+        return None
+    if km == "open":
+        return {"ssid": ssid, "key_mgmt": "open", "psk": ""}
+    # SAE requires a cleartext passphrase; WPA-PSK also accepts a 64-hex PreSharedKey.
+    psk = rem.get("psk") or iwd_pass or (iwd_hex if km == "wpa-psk" else "")
+    if not psk:
+        return None
+    return {"ssid": ssid, "key_mgmt": km, "psk": psk}
+
+
+def nm_escape(value):
+    """Escape a string value for GLib GKeyFile (.nmconnection)."""
+    out = value.replace("\\", "\\\\").replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
+    lead = len(out) - len(out.lstrip(" "))
+    return ("\\s" * lead) + out[lead:] if lead else out
+
+
+def nm_filename(ssid):
+    safe = re.sub(r"[^A-Za-z0-9._-]+", "-", ssid).strip(".-")
+    return (safe[:64] or "wifi") + ".nmconnection"
+
+
+def nm_profile_text(ssid, key_mgmt, psk="", conn_uuid=None):
+    """Format a NetworkManager .nmconnection keyfile for a Wi-Fi network."""
+    uid = conn_uuid or str(uuid.uuid4())
+    # Semicolons or control chars can trigger NM's byte-list parser; encode as bytes then.
+    if ";" in ssid or any(ord(c) < 32 or ord(c) == 127 for c in ssid):
+        ssid_val = ";".join(str(b) for b in ssid.encode("utf-8")) + ";"
+    else:
+        ssid_val = nm_escape(ssid)
+    lines = [
+        "[connection]",
+        f"id={nm_escape(ssid)}",
+        f"uuid={uid}",
+        "type=wifi",
+        "autoconnect=true",
+        "",
+        "[wifi]",
+        "mode=infrastructure",
+        f"ssid={ssid_val}",
+        "",
+    ]
+    if key_mgmt in ("wpa-psk", "sae") and psk:
+        lines += [
+            "[wifi-security]",
+            f"key-mgmt={key_mgmt}",
+            f"psk={nm_escape(psk)}",
+            "",
+        ]
+    lines += [
+        "[ipv4]",
+        "method=auto",
+        "",
+        "[ipv6]",
+        "method=auto",
+        "",
+    ]
+    return "\n".join(lines)
+
+
+def write_nm_wifi(wifi, target="/mnt"):
+    """Write a root-only (0600) NetworkManager profile into the installed target."""
+    if not wifi or not wifi.get("ssid"):
+        return None
+    if not os.path.isdir(os.path.join(target, "etc")):
+        return None
+    conn_dir = os.path.join(target, "etc", "NetworkManager", "system-connections")
+    os.makedirs(conn_dir, mode=0o700, exist_ok=True)
+    os.chmod(conn_dir, 0o700)
+    path = os.path.join(conn_dir, nm_filename(wifi["ssid"]))
+    text = nm_profile_text(wifi["ssid"], wifi.get("key_mgmt", "open"), wifi.get("psk", ""))
+    fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, text.encode("utf-8"))
+    finally:
+        os.close(fd)
+    os.chmod(path, 0o600)
+    if os.geteuid() == 0:
+        os.chown(conn_dir, 0, 0)
+        os.chown(path, 0, 0)
+    return path
+
+
+BARS = ["▂   ", "▂▄  ", "▂▄▆ ", "▂▄▆█"]
+
+
+def wifi_menu(ui):
+    """Pick a network and type its password. Returns wifi dict when connected, else None."""
+    dev, station = wifi_device()
+    if not dev:
+        ui.message("No Wi-Fi card found", ["Sunbird could not find a Wi-Fi card on this computer. "
+                                           "Plug in a network cable instead, or a USB Wi-Fi stick."])
+        return None
+    while True:
+        ui.frame("Wi-Fi", ["Looking for networks…"], 1)
+        ui.scr.refresh()
+        wifi_scan(dev)
+        time.sleep(3)
+        nets = wifi_networks(station)
+        kind = {"open": "open", "psk": "password", "8021x": "company login (not supported)"}
+        opts = [(f"{BARS[b - 1]}  {n[:30]:<30}  {kind.get(sec, sec)}" + ("  · connected" if c else ""), "")
+                for n, sec, b, c in nets]
+        opts += [("↻  Look again", ""), ("←  Back", "")]
+        r = ui.menu("Wi-Fi", [f"Networks near this computer ({dev}), strongest first. Choose yours." if nets else
+                     "No networks found yet. Choose 'Look again' in a moment."], opts, 1)
+        if r == -1 or r == len(opts) - 1:
+            return None
+        if r == len(opts) - 2:
+            continue
+        name, sec, _, _ = nets[r]
+        password = ""
+        if sec == "psk":
+            password = ui.ask(f"Wi-Fi: {name}", ["Type the Wi-Fi password."], "Password:", secret=True, step=1,
+                              check=lambda x: "" if 8 <= len(x) <= 63 else "Wi-Fi passwords have 8 to 63 characters.")
+            if password is None:
+                continue
+        ui.frame(f"Wi-Fi: {name}", ["Connecting…"], 1)
+        ui.scr.refresh()
+        if wifi_connect(dev, name, password):
+            ui.message(f"Wi-Fi: {name}", ["Connected. The installer carries on."], 1)
+            return {"ssid": name, "sec": sec, "psk": password}
+        ui.message(f"Wi-Fi: {name}", ["Could not connect.",
+                                     "Check the password and try again (letters are case-sensitive)."], 1)
+
+
+def run(scr):
+    ui = UI(scr)
+    st = {}
+    if not os.path.isdir("/sys/firmware/efi"):
+        ui.message("Please start in UEFI mode",
+                   ["This computer started the USB stick in the old BIOS (Legacy) mode. Sunbird needs "
+                    "UEFI mode.",
+                    "Restart, open the boot menu (F12 on Lenovo) and choose the USB entry that starts "
+                    "with \"UEFI\", or turn off Legacy/CSM in the BIOS settings."])
+        return None
+    if secure_boot_on() and not os.path.exists(KB_FILE):
+        r = ui.menu("Secure Boot is turned on",
+                    ["Secure Boot is enabled in your UEFI settings. Sunbird's boot menu (rEFInd) "
+                     "is unsigned, so the installed system will fail to start unless Secure Boot is off.",
+                     "Turn off Secure Boot in UEFI/BIOS setup, then start this USB stick again."],
+                    [("Quit so I can turn off Secure Boot", "recommended"),
+                     ("Continue anyway", "only if you enrolled your own Secure Boot keys")], 0)
+        if r != 1:
+            return None
+
+    step = 0
+    try:                                   # coming back after the screen restarted with a keyboard
+        kb, cons, mode, wall = (open(KB_FILE).read().split() + ["sunbird", "still"])[:4]
+        st.update(kb=kb, console=cons, mode=mode, wall=wall)
+        ui.values.update(welcome="Arch" if mode == "arch" else "Sunbird", network="ok", keyboard=kb)
+        step = 3
+    except (OSError, ValueError):
+        pass
+    kbs = keyboards()
+    while True:
+        if step == 0:
+            r = ui.menu("Welcome",
+                        ["This puts Sunbird (Arch Linux + Hyprland) on this computer.",
+                         "It takes about 10–20 minutes. You can go back at any step; nothing is "
+                         "changed until you confirm at the end."],
+                        [("Install Sunbird", "Arch Linux with the Sunbird desktop, apps and login screen"),
+                         ("Install plain Arch Linux", "only the base system: a text screen, no desktop"),
+                         ("Quit", "")], 0, start=1 if st.get("mode") == "arch" else 0)
+            if r not in (0, 1):
+                return None
+            st["mode"] = "arch" if r == 1 else "sunbird"
+            ui.values["welcome"] = "Arch" if r == 1 else "Sunbird"
+            if r == 0:
+                w = ui.menu("Wallpaper",
+                            ["Still: the glowing sunbird. Animated: the sunbird drawn in the stars of the night sky. "
+                             "All four Sunbird wallpapers come with it; change any time with Super+W."],
+                            [("Still picture", "light on the battery"),
+                             ("Animated", "moves gently; uses a bit more power")],
+                            0, start=1 if st.get("wall") == "live" else 0)
+                if w == -1:
+                    continue
+                st["wall"] = "live" if w == 1 else "still"
+            step = 1
+
+        elif step == 1:
+            if online():
+                ssid, _ = wifi_status()
+                how = f"Wi-Fi: {ssid}" if ssid else "cable"
+                r = ui.menu("Network", [f"Connected ({how}). Sunbird downloads its programs while installing."],
+                            [("Continue", ""), ("Use another Wi-Fi network", "")], 1)
+                if r == -1:
+                    step = 0
+                elif r == 1:
+                    st["wifi"] = wifi_menu(ui) or st.get("wifi")
+                else:
+                    ui.values["network"] = "Wi-Fi" if ssid else "cable"
+                    step = 2
+                continue
+            r = ui.menu("Network",
+                        ["Sunbird downloads its programs while installing, so it needs the internet.",
+                         "With a cable: plug it in, then choose 'Try again'.",
+                         "Without a cable: choose 'Connect to Wi-Fi'."],
+                        [("Connect to Wi-Fi", "choose your network and type its password"),
+                         ("Try again", "after plugging in a cable"), ("Quit", "")], 1)
+            if r == 0:
+                st["wifi"] = wifi_menu(ui) or st.get("wifi")
+            elif r == 2:
+                return None
+            elif r == -1:
+                step = 0
+
+        elif step == 2:
+            cur = st.get("kb", "us")
+            r = ui.menu("Keyboard",
+                        ["The keyboard you type with. Inside Sunbird you can add more (for example Arabic "
+                         "next to English) in Settings > Input."],
+                        [(f"{name}  ({code})", "") for code, name in kbs], 2, search=True,
+                        start=[c for c, _ in kbs].index(cur) if cur in [c for c, _ in kbs] else 0)
+            if r == -1:
+                step = 1
+                continue
+            kb = kbs[r][0]
+            st.update(kb=kb, console=console_keymap(kb))
+            ui.values["keyboard"] = kb
+            if in_window():
+                if kb != os.environ.get("XKB_DEFAULT_LAYOUT", "us").split(",")[0]:
+                    with open(KB_FILE, "w") as f:      # restart the screen with this keyboard
+                        f.write(f"{kb} {st['console']} {st.get('mode', 'sunbird')} {st.get('wall', 'still')}")
+                    return "relaunch"
+            else:
+                subprocess.run(["loadkeys", st["console"]], capture_output=True)
+            step = 3
+
+        elif step == 3:
+            ds = disks()
+            if not ds:
+                msg = (["No disks found. This computer has Intel VMD (Intel RST) enabled, which hides "
+                        "the NVMe drive from Linux.",
+                        "Open UEFI/BIOS setup, switch storage mode from VMD/RST to AHCI, and restart. "
+                        "(Note: if you keep Windows on this disk, do not switch to AHCI without preparing Windows first.)"]
+                       if has_vmd() else
+                       ["Sunbird could not find a disk to install on. Check that a drive is connected and visible in BIOS."])
+                ui.message("No disk found", msg)
+                return None
+            k = pick_disk(ui, ds, 3)
+            if k == -1:
+                step = 2
+                continue
+            d = ds[k]
+            has = ", ".join(d["oses"]) if d["oses"] else \
+                ("other partitions" if any(k != "free" and m >= 64 for k, m, _ in d["layout"]) else "nothing")
+            opts, acts = [], []
+            for (start, length) in d["free"]:
+                opts.append((f"Install in the free space ({human(length)})",
+                             "the disk is empty" if has == "nothing" else f"keeps what is there ({has})"))
+                acts.append((d, (start, length)))
+            opts.append(("Erase the whole disk", "starts the disk clean" if has == "nothing"
+                         else f"deletes everything on it ({has})"))
+            acts.append((d, None))
+            r = ui.menu(f"{where(d)} · {d['model']}",
+                        ["Free space keeps what is already on the disk. Erase makes the whole disk Sunbird."]
+                        if d["free"] else
+                        ["This disk has no free space, so the only choice is to erase it. To keep what is "
+                         "on it, make free space first (for example shrink a partition in Windows), "
+                         "or choose another disk."],
+                        opts, 3, danger=not d["free"],
+                        extra=lambda u, y, x, w, i: draw_bar(u, y, x, w, acts[i][0], acts[i][1]))
+            if r == -1:
+                continue
+            st["disk"], st["area"] = acts[r]
+            ui.values["disk"] = st["disk"]["name"] + (" free" if st["area"] else " erase")
+            step = 4
+
+        elif step == 4:
+            cards = gpus()
+            opts = driver_options(cards)
+            seen = "\n".join(f"  · {c}" for c in cards) or "  · none found (a virtual machine?)"
+            r = ui.menu("Graphics drivers",
+                        ["Graphics cards in this computer:"] + seen.split("\n") +
+                        ["", "The first choice is the one that fits this computer."],
+                        [(label, detail) for label, detail, _ in opts], 4,
+                        start=next((k for k, o in enumerate(opts) if o[2] == st.get("driver")), 0))
+            if r == -1:
+                step = 3
+                continue
+            st["driver"] = opts[r][2]
+            ui.values["drivers"] = DRIVERS[st["driver"]][0]
+            step = 5
+
+        elif step == 5:
+            if "zones" not in st:
+                st["zones"] = sorted(z for z in sh("timedatectl", "list-timezones").split() if "/" in z or z == "UTC")
+                st["zones"] = st["zones"] or ["UTC"]
+                st["guess"], st["country"] = geo_lookup(st["zones"])
+                st["zones"].remove(st["guess"])
+                st["zones"].insert(0, st["guess"])            # the found one on top
+            zones = st["zones"]
+            cur = st.get("tz", st["guess"])
+            r = ui.menu("Time zone",
+                        [f"Found from your internet connection: {st['guess']}. "
+                         "Press Enter to use it, or type your city or region to find another "
+                         "(for example Jerusalem, Gaza, Berlin)."],
+                        [(z.replace("_", " "), "") for z in zones], 5, search=True,
+                        start=zones.index(cur) if cur in zones else 0)
+            if r == -1:
+                step = 4
+                continue
+            st["tz"] = zones[r]
+            ui.values["time zone"] = st["tz"].split("/")[-1]
+            step = 6
+
+        elif step == 6:
+            name = ui.ask("Username",
+                          ["The name you log in with. Lowercase English letters and numbers, starting with "
+                           "a letter." + ("" if st.get("kb", "us") == "us" else " Alt+Shift switches to English.")],
+                          "Username:", default=st.get("user", ""), step=6,
+                          check=lambda x: (
+                              "Use lowercase letters and numbers, starting with a letter."
+                              if not re.fullmatch(r"[a-z_][a-z0-9_-]{0,31}", x) else
+                              "That name is reserved by the system. Choose another."
+                              if x in RESERVED_USERS or x.startswith("systemd-") else ""))
+            if name is None:
+                step = 5
+                continue
+            pw = ui.ask("Password",
+                        [f"The password for {name}.",
+                         "It is also the root (administrator) password, used when Sunbird asks "
+                         "for permission (sudo)."],
+                        "Password:", secret=True, step=6,
+                        check=lambda x: "" if len(x) >= 4 else "At least 4 characters.")
+            if pw is None:
+                continue
+            pw2 = ui.ask("Password", ["Type the same password again."], "Password again:", secret=True, step=6,
+                         check=lambda x: "" if x == pw else "The two passwords are not the same.")
+            if pw2 is None:
+                continue
+            host = ui.ask("Hostname",
+                          ["The name of this computer, shown on the network and in the terminal "
+                           f"({name}@sunbird)."],
+                          "Hostname:", default=st.get("host", "sunbird"), step=6,
+                          check=lambda x: "" if re.fullmatch(r"[A-Za-z0-9-]{1,63}", x) else "Letters, numbers and - only.")
+            if host is None:
+                continue
+            st.update(user=name, pw=pw, host=host)
+            ui.values["account"] = name
+            step = 7
+
+        elif step == 7:
+            d, area = st["disk"], st["area"]
+            target = (f"{d['name']} ({d['model']}), in the free space of {human(area[1])} — the rest of the disk is kept"
+                      if area else f"{d['name']} ({d['model']}, {human(d['mib'])}) — the WHOLE disk is erased")
+            win_notes = []
+            if area and "Windows" in d.get("oses", []):
+                win_notes.append("Note: disable Windows Fast Startup before dual-booting; at every start the rEFInd menu lets you pick Windows or Sunbird.")
+            if area and d.get("bitlocker"):
+                win_notes.append("BitLocker detected on this disk: keep your Windows recovery key handy.")
+            r = ui.menu("Ready to install",
+                        [f"Disk:       {target}",
+                         f"Keyboard:   {dict(kbs).get(st['kb'], st['kb'])}",
+                         f"Drivers:    {DRIVERS[st['driver']][0]}",
+                         *([f"Wallpaper:  {'Sunbird night sky (animated)' if st.get('wall') == 'live' else 'Sunbird glow (still)'}"]
+                           if st.get("mode") != "arch" else []),
+                         f"Time zone:  {st['tz']}",
+                         f"Username:   {st['user']}",
+                         "Root:       same password as the user",
+                         f"Hostname:   {st['host']}",
+                         *win_notes,
+                         "",
+                         ("Installs plain Arch Linux (a text screen, no desktop) with the drivers for "
+                          "this graphics card and NetworkManager (nmtui for Wi-Fi)."
+                          if st.get("mode") == "arch" else
+                          "Installs Hyprland, Sunbird, the apps, drivers for this graphics card, and the "
+                          "login screen.")],
+                        [("Install now", "This writes to the disk."), ("Back", "")], 7, danger=area is None)
+            if r == 0:
+                if area is None:
+                    v = ui.ask("Erase the whole disk?", [f"Everything on {d['name']} ({d['model']}) will be deleted.",
+                                                       "Type ERASE to continue."], "Type:", step=7)
+                    if v != "ERASE":
+                        continue
+                ui.frame("Preparing install", ["Finding the fastest download servers…"], 7)
+                ui.scr.refresh()
+                rank_mirrors(st.get("country"))
+                return st
+            step = 6
+
+
+RESERVED_USERS = {
+    "root", "nobody", "nogroup", "bin", "daemon", "adm", "mail", "ftp", "http",
+    "operator", "shutdown", "halt", "sync", "games", "man", "lp", "news", "uucp",
+    "proxy", "backup", "list", "irc", "gnats", "dbus", "polkitd", "sddm",
+}
+
+DRIVERS = {   # key: (short name, packages)
+    "nvidia-open": ("NVIDIA", ["nvidia-open", "nvidia-utils", "libva-nvidia-driver"]),
+    "nouveau": ("nouveau", ["vulkan-nouveau"]),
+    "amd": ("AMD", ["vulkan-radeon", "libva-mesa-driver"]),
+    "intel": ("Intel", ["vulkan-intel", "intel-media-driver"]),
+    "amd+intel": ("AMD+Intel", ["vulkan-radeon", "libva-mesa-driver", "vulkan-intel", "intel-media-driver"]),
+    "basic": ("basic", []),
+}
+OLD_NVIDIA = re.compile(r"\b(GP|GM|GK|GF)\d{3}|\bG\d{2}\b|\bNV\d")      # before Turing: no open driver
+
+
+def gpus():
+    """The graphics cards, one line each (from lspci)."""
+    out = []
+    for line in sh("lspci").splitlines():
+        if re.search(r"VGA compatible|3D controller|Display controller", line):
+            out.append(line.split(": ", 1)[-1].strip())
+    return out
+
+
+DRIVER_TEXT = {
+    "nvidia-open": ("NVIDIA", "Official NVIDIA driver, full speed (GTX 16, RTX and newer)."),
+    "nouveau": ("NVIDIA, open source (nouveau)", "Any NVIDIA card, slower. For old cards, or if the "
+                "NVIDIA one fails."),
+    "amd": ("AMD (Radeon)", "Open source AMD driver with Vulkan and video decoding."),
+    "intel": ("Intel", "Open source Intel driver with Vulkan and video decoding."),
+    "amd+intel": ("AMD + Intel", "Both open source drivers (two graphics chips)."),
+    "basic": ("Basic", "Only the standard open source drivers (virtual machines, testing)."),
+}
+
+
+def driver_options(cards):
+    """(label, explanation, key) for every driver; the one that fits this computer first."""
+    text = " ".join(cards)
+    nvidia = "NVIDIA" in text
+    old = nvidia and bool(OLD_NVIDIA.search(text))
+    amd = "AMD" in text or "ATI" in text
+    intel = "Intel" in text
+    other = "amd+intel" if amd and intel else "amd" if amd else "intel" if intel else ""
+    best = "nvidia-open" if nvidia and not old else other or ("nouveau" if nvidia else "basic")
+    order = [best] + [k for k in ("nvidia-open", "nouveau", "amd", "intel", "basic") if k != best]
+    opts = []
+    for k in order:
+        name, why = DRIVER_TEXT[k]
+        if k == "nvidia-open" and old:
+            why = "Your NVIDIA card is too old for this driver; choose nouveau."
+        if k == best:
+            name += " (recommended)"
+            if k == "nvidia-open" and other:
+                why += " The built-in graphics are set up too."
+        opts.append((name, why, k))
+    return opts
+
+
+def gpu_packages(key):
+    pkgs = list(DRIVERS.get(key, DRIVERS["basic"])[1])
+    if key == "nvidia-open":       # the built-in graphics next to the NVIDIA card
+        text = " ".join(gpus())
+        if "Intel" in text:
+            pkgs += DRIVERS["intel"][1]
+        if "AMD" in text or "ATI" in text:
+            pkgs += DRIVERS["amd"][1]
+    return pkgs
+
+
+SUNBIRD_GITHUB_URL = "https://github.com/kopfror/Sunbird-dot"
+SUNBIRD_GITHUB_BRANCH = "main"
+STEP_LOG_CHROOT = "/var/log/sunbird-install-steps.log"
+
+
+def github_update_command(user, url=SUNBIRD_GITHUB_URL, branch=SUNBIRD_GITHUB_BRANCH, timeout_s=25):
+    """Target-chroot command that tries to clone the newest Sunbird from GitHub,
+    build sunbird-shell with packaging/sunbird-shell/PKGBUILD (same layout as
+    iso/build.sh), and upgrade the bundled package. On any failure (private repo,
+    offline, timeout, build error), it exits 0 and keeps the bundled package."""
+    script = (
+        'set -e; '
+        'user="$1"; url="$2"; branch="$3"; secs="$4"; '
+        f'log={shlex.quote(STEP_LOG_CHROOT)}; '
+        'mkdir -p "$(dirname "$log")"; '
+        'echo "Checking GitHub for the latest Sunbird..." >> "$log"; '
+        'work="$(mktemp -d /tmp/sunbird-github.XXXXXX)"; '
+        'trap \'rm -rf "$work"\' EXIT; '
+        'GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 timeout --kill-after=10 "$secs" '
+        'git -c credential.helper= -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=15 '
+        'clone --depth 1 -b "$branch" "$url" "$work/repo" >> "$log" 2>&1; '
+        'test -f "$work/repo/packaging/sunbird-shell/PKGBUILD"; '
+        'test -f "$work/repo/packaging/sunbird-shell/sunbird-firstrun"; '
+        'echo "Building updated sunbird-shell package..." >> "$log"; '
+        'mkdir -p "$work/build" "$work/stage/sunbird"; '
+        'cp -a "$work/repo/packaging/sunbird-shell/." "$work/build/"; '
+        'cp -a "$work/repo/." "$work/stage/sunbird/"; '
+        'rm -rf "$work/stage/sunbird/.git" "$work/stage/sunbird/iso" '
+        '"$work/stage/sunbird/packaging" "$work/stage/sunbird/docs/tasks" '
+        '"$work/stage/sunbird/scripts/agent.sh"; '
+        'tar -czf "$work/build/sunbird-src.tar.gz" -C "$work/stage" sunbird; '
+        'chown -R "$user:" "$work/build"; '
+        'runuser -u "$user" -- bash -c \'cd "$1" && makepkg -f --noconfirm --nodeps\' _ "$work/build" >> "$log" 2>&1; '
+        'pkg="$(find "$work/build" -maxdepth 1 -name "sunbird-shell-*.pkg.tar*" ! -name "*-debug-*" | head -n 1)"; '
+        'test -n "$pkg"; '
+        'echo "Upgrading sunbird-shell package..." >> "$log"; '
+        'pacman -U --noconfirm "$pkg" >> "$log" 2>&1'
+    )
+    return (
+        f"bash -c {shlex.quote(script)} _ "
+        f"{shlex.quote(user)} {shlex.quote(url)} {shlex.quote(branch)} {int(timeout_s)} "
+        f"|| echo 'sunbird-install: keeping bundled sunbird-shell (GitHub update skipped)' >> {shlex.quote(STEP_LOG_CHROOT)}"
+    )
+
+
+def artcraft_install_command(connect_timeout_s=15, total_timeout_s=600):
+    """Target-chroot command that installs ArtCraft office apps with network
+    and overall timeouts so a stalled connection cannot hang the install."""
+    script = (
+        'set -e; '
+        'ct="$1"; total="$2"; '
+        f'log={shlex.quote(STEP_LOG_CHROOT)}; '
+        'mkdir -p "$(dirname "$log")"; '
+        'echo ":: Checking ArtCraft server..." >> "$log"; '
+        'curl -fsSI --connect-timeout "$ct" --max-time 25 https://getartcraft.com/keys/artcraft.asc >/dev/null 2>>"$log"; '
+        'chome="$(mktemp -d /tmp/sunbird-curl.XXXXXX)"; '
+        'trap \'rm -rf "$chome"\' EXIT; '
+        'printf "connect-timeout = %s\\nmax-time = 60\\nspeed-limit = 1000\\nspeed-time = 30\\n" "$ct" > "$chome/.curlrc"; '
+        'CURL_HOME="$chome" ARTCRAFT_NOCONFIRM=1 timeout --kill-after=15 "$total" '
+        'bash /usr/share/sunbird/scripts/install-artcraft.sh >> "$log" 2>&1'
+    )
+    return (
+        f"bash -c {shlex.quote(script)} _ {int(connect_timeout_s)} {int(total_timeout_s)} "
+        f"|| echo 'sunbird-install: ArtCraft install skipped or timed out' >> {shlex.quote(STEP_LOG_CHROOT)}"
+    )
+
+
+def sunbird_setup_command(user, timeout_s=180):
+    """Target-chroot command for quick per-user Sunbird setup (no Hatter clone,
+    no hyprglass build; those run in the background at first login)."""
+    inner = (
+        "mkdir -p ~/.local/state/sunbird; "
+        "/usr/share/sunbird/scripts/install.sh --first-login --yes > ~/.local/state/sunbird/setup.log 2>&1 "
+        "&& touch ~/.local/state/sunbird/install-setup-done; "
+        "python3 /usr/share/sunbird/scripts/palette.py apply sunbird >> ~/.local/state/sunbird/setup.log 2>&1"
+    )
+    return (
+        f"timeout --kill-after=15 {int(timeout_s)} "
+        f"runuser -u {shlex.quote(user)} -- env HOME={shlex.quote('/home/' + user)} "
+        f"USER={shlex.quote(user)} XDG_RUNTIME_DIR=/tmp "
+        f"dbus-run-session -- bash -c {shlex.quote(inner)} || true"
+    )
+
+
+# ------------------------------------------------------- live install progress
+
+ANSI_RE = re.compile(r"\x1b(?:\[[0-?]*[ -/]*[@-~]|\][^\x07\x1b]*(?:\x07|\x1b\\)|[@-Z\\-_])")
+ARCHINSTALL_PREFIX_RE = re.compile(
+    r"^\[\d{4}-\d{2}-\d{2}\s+\d{2}:\d{2}:\d{2}\]\s*-\s*(?:DEBUG|INFO|WARNING|WARN|ERROR|CRITICAL)\s*-\s*"
+)
+PACMAN_LOG_PREFIX_RE = re.compile(r"^\[[^\]]+\]\s*\[(?:ALPM|PACMAN|ALPM-SCRIPTLET)\]\s*")
+JSON_NOISE_RE = re.compile(
+    r'^(?:[\[\]{},]+|"[^"]+"\s*:\s*.*|"[^"]+",?|(?:true|false|null),?|\d+(?:\.\d+)?,?)$'
+)
+COUNTER_RE = re.compile(r"\(\s*(\d+)\s*/\s*(\d+)\s*\)")
+DOWNLOAD_SIZE_RE = re.compile(r"Total Download Size:\s*([\d.]+)\s*([KMG]?i?B)", re.I)
+INLINE_SIZE_RE = re.compile(r"\(\s*\d+\s*/\s*\d+\s*\)\s+([\d.]+)\s*([KMG]?i?B)\b", re.I)
+PKG_COUNT_RE = re.compile(r"^Packages\s*\((\d+)\)")
+DOWNLOADING_PKG_RE = re.compile(r"^downloading\s+(\S+)", re.I)
+INSTALL_PKGS_RE = re.compile(r"Installing packages:\s*\[([^\]]*)\]")
+
+DRIVER_PKG_NAMES = {
+    "nvidia-open", "nvidia-utils", "libva-nvidia-driver", "nvidia", "nvidia-dkms",
+    "vulkan-nouveau", "vulkan-radeon", "libva-mesa-driver", "vulkan-intel",
+    "intel-media-driver", "mesa", "lib32-nvidia-utils", "lib32-vulkan-radeon",
+    "lib32-vulkan-intel", "lib32-mesa",
+}
+BASE_PKG_NAMES = {"base", "linux", "linux-lts", "linux-zen", "linux-firmware", "mkinitcpio", "zram-generator"}
+NOISE_SUBSTRINGS = (
+    "Importing profile:",
+    "Could not detect virtual system",
+    "System is not running in a VM",
+    "Disk states before installing",
+    "Disk states after installing",
+    "-- Chosen configuration --",
+    "Creating yescrypt hash",
+    "Checking version",
+    "Failed to check for package upgrades",
+    "No archinstall upgrades found",
+    "Running from ISO",
+    "Optional repositories:",
+    "partition information found:",
+    "Failed to get loop device",
+    "Hardware model detected:",
+    "Processor model detected:",
+    "Memory statistics:",
+    "Virtualization detected:",
+    "Graphics devices detected:",
+    "Device lsblk info not found",
+    "Partition lsblk info not found",
+)
+
+
+def strip_ansi(text):
+    """Remove ANSI escape sequences and collapse carriage-return overwrites."""
+    if "\r" in text:
+        parts = [p for p in text.split("\r") if p.strip()]
+        text = parts[-1] if parts else ""
+    text = ANSI_RE.sub("", text)
+    return "".join(ch if (ch >= " " or ch == "\t") else " " for ch in text).strip()
+
+
+def format_elapsed(seconds):
+    total = max(0, int(seconds))
+    h, rem = divmod(total, 3600)
+    m, s = divmod(rem, 60)
+    return f"{h}:{m:02d}:{s:02d}" if h else f"{m:02d}:{s:02d}"
+
+
+def format_size(value, unit):
+    """Format a pacman download size into a short readable string (e.g. '4.2 GB')."""
+    try:
+        n = float(value)
+    except (TypeError, ValueError):
+        return ""
+    u = (unit or "").lower()
+    if u in ("gib", "gb", "g"):
+        gib = n
+    elif u in ("mib", "mb", "m"):
+        gib = n / 1024.0
+    elif u in ("kib", "kb", "k"):
+        gib = n / (1024.0 * 1024.0)
+    else:
+        gib = n / (1024.0 * 1024.0 * 1024.0)
+    if gib >= 1.0:
+        return f"{gib:.1f} GB"
+    mib = gib * 1024.0
+    if mib >= 1.0:
+        return f"{mib:.0f} MB"
+    kib = mib * 1024.0
+    return f"{max(1, round(kib))} KB"
+
+
+class LogTailer:
+    """Non-blocking incremental tailer for a log file that may appear later or rotate."""
+
+    def __init__(self, path, start_at_end=False):
+        self.path = path
+        self.pos = 0
+        self.ino = None
+        self.partial = ""
+        if start_at_end:
+            try:
+                st = os.stat(path)
+                self.pos = st.st_size
+                self.ino = st.st_ino
+            except OSError:
+                pass
+
+    def read_lines(self):
+        if not self.path:
+            return []
+        try:
+            st = os.stat(self.path)
+        except OSError:
+            return []
+        if self.ino is not None and (st.st_ino != self.ino or st.st_size < self.pos):
+            self.pos = 0
+            self.partial = ""
+        self.ino = st.st_ino
+        if st.st_size <= self.pos:
+            return []
+        try:
+            with open(self.path, "rb") as f:
+                f.seek(self.pos)
+                chunk = f.read(262144)
+                self.pos = f.tell()
+        except OSError:
+            return []
+        if not chunk:
+            return []
+        text = self.partial + chunk.decode("utf-8", errors="replace")
+        lines = []
+        if "\n" in text:
+            parts = text.split("\n")
+            lines.extend(parts[:-1])
+            self.partial = parts[-1]
+        else:
+            self.partial = text
+        # Flush in-place '\r' progress updates (e.g. pacman download bars) without waiting for '\n'.
+        if "\r" in self.partial:
+            cr_parts = self.partial.split("\r")
+            lines.extend(p for p in cr_parts[:-1] if p.strip())
+            self.partial = cr_parts[-1]
+        return lines
+
+
+
+def busy_command():
+    """The newest long-running command (not this installer, not ps): shown when the
+    install has printed nothing for minutes, so a photo tells us where it waits."""
+    out = sh("ps", "-eo", "etimes=,args=", "--sort=start_time")
+    skip = ("ps ", "sunbird-install", "sh -c", "bash -c", "cage", "foot", "sleep", "[")
+    for line in reversed(out.splitlines()):
+        parts = line.strip().split(None, 1)
+        if len(parts) < 2 or not parts[0].isdigit() or int(parts[0]) < 60:
+            continue
+        cmd = parts[1]
+        if cmd.startswith(skip):
+            continue
+        return cmd[:60]
+    return ""
+
+class InstallProgress:
+    """Tracks plain-English stage, package counters, download size, and stall state."""
+
+    COUNTER_STAGES = {
+        "Installing the base system",
+        "Downloading programs",
+        "Installing programs",
+        "Installing drivers",
+        "Installing ArtCraft",
+        "Boot menu",
+    }
+
+    def __init__(self, user="", mode="sunbird", stall_seconds=120.0, now_fn=time.monotonic):
+        self.user = user
+        self.mode = mode
+        self.stall_seconds = float(stall_seconds)
+        self.now_fn = now_fn
+        now = self.now_fn()
+        self.started = now
+        self.stage = "Preparing installation"
+        self.stage_started = now
+        self.last_activity = now
+        self.last_line = ""
+        self.count_done = 0
+        self.count_total = 0
+        self.size_str = ""
+        self.in_download_phase = False
+        self.in_hooks_phase = False
+        self._seen_downloads = set()
+        self.completed = []
+
+    def _set_stage(self, new_stage, now, reset_counts=False):
+        if new_stage != self.stage:
+            prev_label = self.stage_label()
+            # Avoid recording a separate milestone when switching Downloading -> Installing programs.
+            if not (self.stage == "Downloading programs" and new_stage == "Installing programs"):
+                self.completed.append((prev_label, max(0.0, now - self.stage_started)))
+                self.stage_started = now
+            self.stage = new_stage
+        if reset_counts:
+            self.count_done = 0
+            self.count_total = 0
+            self.size_str = ""
+            self.in_download_phase = False
+            self.in_hooks_phase = False
+            self._seen_downloads.clear()
+
+    def _classify_custom_command(self, cmd_text):
+        low = cmd_text.lower()
+        if "sunbird-github" in low or "sunbird-src.tar.gz" in low or "sunbird-dot" in low:
+            return "Updating Sunbird", "Checking GitHub for the latest Sunbird"
+        if "install-artcraft.sh" in low or "getartcraft.com" in low or "artcraft" in low:
+            return "Installing ArtCraft", "Adding ArtCraft repository and apps"
+        if "install.sh" in low or "palette.py" in low:
+            st = f"Setting up Sunbird for {self.user}" if self.user else "Setting up Sunbird"
+            return st, "Configuring desktop, look and default apps"
+        if "refind" in low:
+            return "Boot menu", "Applying Sunbird theme to rEFInd"
+        if "sunbird-nvidia" in low or "sunbird-vmd" in low or "mkinitcpio" in low:
+            return "Installing drivers", "Configuring graphics and storage drivers"
+        if "/etc/skel" in low:
+            st = f"Setting up Sunbird for {self.user}" if self.user else "Setting up Sunbird"
+            return st, "Copying Sunbird defaults to home directory"
+        if "00-keyboard.conf" in low or "kb_layout" in low:
+            return "Configuring system", "Setting keyboard layout"
+        if "sunbird-repo" in low or "/etc/pacman.conf" in low:
+            return "Configuring system", "Updating target package repositories"
+        if "sunbird-clipboard-wipe" in low:
+            return "Configuring system", "Enabling user services"
+        return None, "Running post-install step"
+
+    def _classify_packages_list(self, pkgs_raw):
+        pkgs = [p.strip().strip("'\"") for p in pkgs_raw.split(",") if p.strip()]
+        # Handle enum repr like <Kernel.LINUX: 'linux'>
+        cleaned = []
+        for p in pkgs:
+            m = re.search(r"'([^']+)'", p)
+            cleaned.append(m.group(1) if m else p)
+        if not cleaned:
+            return None
+        p_set = set(cleaned)
+        if p_set & BASE_PKG_NAMES:
+            return "Installing the base system"
+        if p_set <= {"refind", "efibootmgr", "grub", "os-prober", "limine"}:
+            return "Boot menu"
+        if p_set <= DRIVER_PKG_NAMES:
+            return "Installing drivers"
+        if p_set <= {"networkmanager", "wpa_supplicant", "network-manager-applet", "iwd"}:
+            return "Configuring network"
+        if any(k in p_set for k in ("hyprland", "quickshell", "sunbird-shell", "nautilus", "brave-bin")) or len(cleaned) >= 5:
+            return "Downloading programs"
+        return None
+
+    def feed_line(self, raw_line, source="install", now=None):
+        """Parse one log line and update stage, counters, size, and activity timestamp."""
+        if now is None:
+            now = self.now_fn()
+        line = strip_ansi(raw_line)
+        if not line:
+            return False
+
+        # Strip archinstall or pacman.log timestamps.
+        if source == "pacman":
+            line = PACMAN_LOG_PREFIX_RE.sub("", line).strip()
+        else:
+            line = ARCHINSTALL_PREFIX_RE.sub("", line).strip()
+        if not line:
+            return False
+
+        if JSON_NOISE_RE.match(line):
+            return False
+        if any(sub in line for sub in NOISE_SUBSTRINGS):
+            return False
+
+        # Handle per-user Sunbird setup.log directly.
+        if source == "setup":
+            st = f"Setting up Sunbird for {self.user}" if self.user else "Setting up Sunbird"
+            self._set_stage(st, now, reset_counts=(self.stage != st))
+            display = line.lstrip(":").strip() if line.startswith("::") else line
+            self.last_line = display
+            self.last_activity = now
+            return True
+
+        # Handle archinstall custom commands cleanly (avoid showing huge bash one-liners).
+        if line.startswith("Executing custom command "):
+            st, friendly = self._classify_custom_command(line)
+            if st:
+                self._set_stage(st, now, reset_counts=True)
+            self.last_line = friendly
+            self.last_activity = now
+            return True
+
+        # Stage signals from archinstall install.log / stdout.
+        low = line.lower()
+        if any(k in low for k in (
+            "creating partitions:", "formatting filesystem:", "delete existing partition",
+            "creating subvolumes:", "luks2 formatting", "partitioning ",
+        )):
+            self._set_stage("Partitioning", now, reset_counts=True)
+        elif any(k in low for k in (
+            "adding bootloader", "installing refind bootloader", "installing systemd bootloader",
+            "installing grub bootloader", "installing limine bootloader", "refind boot partition",
+            "refind efi partition",
+        )):
+            self._set_stage("Boot menu", now, reset_counts=True)
+        elif "installing gfx driver" in low:
+            self._set_stage("Installing drivers", now, reset_counts=True)
+        elif "artcraft" in low or "ai.storyteller." in low:
+            self._set_stage("Installing ArtCraft", now, reset_counts=(self.stage != "Installing ArtCraft"))
+        elif "checking github for the latest sunbird" in low or "sunbird-shell" in low and source == "custom":
+            self._set_stage("Updating Sunbird", now, reset_counts=(self.stage != "Updating Sunbird"))
+        elif line.startswith("Installing packages:"):
+            m_pkgs = INSTALL_PKGS_RE.search(line)
+            if m_pkgs:
+                st = self._classify_packages_list(m_pkgs.group(1))
+                if st:
+                    self._set_stage(st, now, reset_counts=True)
+            # Keep last_line concise when the package list has 100+ names.
+            if len(line) > 80:
+                cnt = line.count(",") + 1
+                line = f"Installing {cnt} packages"
+        elif line.startswith("Installing profile "):
+            self._set_stage("Downloading programs", now, reset_counts=True)
+        elif any(k in low for k in (
+            "wrote to /mnt/etc/vconsole.conf", "setting up swap on zram", "setting keyboard language",
+        )):
+            if self.stage in ("Preparing installation", "Partitioning"):
+                self._set_stage("Installing the base system", now, reset_counts=True)
+        elif line.startswith("Creating user "):
+            if self.stage in ("Preparing installation", "Partitioning", "Installing the base system",
+                              "Boot menu", "Configuring network"):
+                self._set_stage("Setting up account", now, reset_counts=True)
+        elif any(k in low for k in (
+            "updating /mnt/etc/fstab", "syncing the system", "installation completed without any errors",
+        )):
+            self._set_stage("Finishing up", now, reset_counts=True)
+
+        # Pacman progress parsing (works across base, programs, drivers, ArtCraft, boot menu).
+        m_size = DOWNLOAD_SIZE_RE.search(line)
+        if m_size:
+            self.size_str = format_size(m_size.group(1), m_size.group(2))
+
+        m_pcount = PKG_COUNT_RE.match(line)
+        if m_pcount:
+            total = int(m_pcount.group(1))
+            if total > 0:
+                self.count_total = total
+                self.count_done = 0
+                self._seen_downloads.clear()
+
+        if ":: Retrieving packages" in line:
+            self.in_download_phase = True
+            self.in_hooks_phase = False
+            if self.stage == "Installing programs":
+                self._set_stage("Downloading programs", now, reset_counts=False)
+        elif ":: Processing package changes" in line:
+            self.in_download_phase = False
+            self.in_hooks_phase = False
+            if self.stage == "Downloading programs":
+                self._set_stage("Installing programs", now, reset_counts=False)
+                self.count_done = 0
+        elif ":: Running post-transaction hooks" in line:
+            self.in_download_phase = False
+            self.in_hooks_phase = True
+
+        m_cnt = COUNTER_RE.search(line)
+        if m_cnt and not self.in_hooks_phase:
+            done_n, tot_n = int(m_cnt.group(1)), int(m_cnt.group(2))
+            if tot_n > 0:
+                self.count_done = done_n
+                self.count_total = tot_n
+                if not self.size_str:
+                    m_isize = INLINE_SIZE_RE.search(line)
+                    if m_isize:
+                        self.size_str = format_size(m_isize.group(1), m_isize.group(2))
+                if any(k in low for k in (") installing ", ") upgrading ", ") reinstalling ")):
+                    if self.stage == "Downloading programs":
+                        self._set_stage("Installing programs", now, reset_counts=False)
+        else:
+            m_dl = DOWNLOADING_PKG_RE.match(line)
+            if m_dl:
+                pkg = m_dl.group(1).rstrip(".")
+                self.in_download_phase = True
+                if self.stage == "Installing programs":
+                    self._set_stage("Downloading programs", now, reset_counts=False)
+                if pkg not in self._seen_downloads:
+                    self._seen_downloads.add(pkg)
+                    if self.count_total > 0:
+                        self.count_done = min(self.count_total, self.count_done + 1)
+                    else:
+                        self.count_done += 1
+            elif source == "pacman" and (line.startswith("installed ") or line.startswith("upgraded ")):
+                if self.stage == "Downloading programs":
+                    self._set_stage("Installing programs", now, reset_counts=False)
+
+        # Clean display line.
+        display = line
+        if display.startswith("==> "):
+            display = display[4:]
+        elif display.startswith("-> "):
+            display = display[3:]
+        elif display.startswith(":: "):
+            display = display[3:]
+        # Skip meaningless visual-only progress bar fragments (e.g. "[#####---] 45%").
+        if re.fullmatch(r"[\[#\-=>\s\]\d%.]+", display):
+            self.last_activity = now
+            return True
+
+        self.last_line = display
+        self.last_activity = now
+        return True
+
+    def stage_label(self):
+        """Format the current stage with optional (n/N) counter and download size."""
+        label = self.stage
+        if self.stage in self.COUNTER_STAGES:
+            if self.count_total > 0 and self.count_done > 0:
+                label += f" {self.count_done}/{self.count_total}"
+            elif self.count_total > 0:
+                label += f" 0/{self.count_total}"
+            if self.size_str and (self.in_download_phase or self.stage in ("Downloading programs", "Installing ArtCraft")):
+                label += f" ({self.size_str})"
+        return label
+
+    def is_stalled(self, now=None):
+        if now is None:
+            now = self.now_fn()
+        return (now - self.last_activity) >= self.stall_seconds
+
+    def detail_line(self, now=None):
+        if now is None:
+            now = self.now_fn()
+        if self.is_stalled(now):
+            msg = "Still working (downloads can be slow)…"
+            if (now - self.last_activity) >= 300:      # 5 min quiet: name what is running
+                busy = busy_command()
+                if busy:
+                    msg += f" running: {busy}"
+            if self.last_line:
+                msg += f" last activity: {self.last_line}"
+            return msg
+        return self.last_line or "Starting…"
+
+    def pop_completed(self):
+        out = list(self.completed)
+        self.completed.clear()
+        return out
+
+
+class ProgressRenderer:
+    """Clean, non-wrapping progress display for foot (cage) and the plain Linux console."""
+
+    SPIN_UNI = ("⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏")
+    SPIN_ASCII = ("|", "/", "-", "\\")
+
+    def __init__(self, stream=None, unicode_ok=None, width_fn=None):
+        self.stream = stream if stream is not None else sys.stdout
+        self.tty = bool(hasattr(self.stream, "isatty") and self.stream.isatty())
+        if unicode_ok is None:
+            term = os.environ.get("TERM", "")
+            lang = (os.environ.get("LC_ALL") or os.environ.get("LANG") or "UTF-8").upper()
+            self.unicode_ok = in_window() or (term != "linux" and "UTF-8" in lang)
+        else:
+            self.unicode_ok = bool(unicode_ok)
+        self.width_fn = width_fn or (lambda: shutil.get_terminal_size((80, 24)).columns)
+        self.spin_frames = self.SPIN_UNI if self.unicode_ok else self.SPIN_ASCII
+        self.ok_mark = "✓" if self.unicode_ok else "[ok]"
+        self.fail_mark = "✗" if self.unicode_ok else "[!!]"
+        self.tick = 0
+        self.drawn = False
+        self._last_plain_line = ""
+
+    def _c(self, code, text):
+        return f"\x1b[{code}m{text}\x1b[0m" if self.tty else text
+
+    def _fit(self, text, cols):
+        limit = max(20, cols - 1)
+        if len(text) <= limit:
+            return text
+        return text[: max(1, limit - 1)] + ("…" if self.unicode_ok else ".")
+
+    def start(self, name):
+        self.stream.write(f"\n  Installing {name}… this takes about 10–20 minutes.\n")
+        self.stream.write("  Full log: /var/log/archinstall/install.log\n\n")
+        if self.tty:
+            self.stream.write("\x1b[?25l")
+        self.stream.flush()
+
+    def render(self, progress, now=None):
+        if now is None:
+            now = progress.now_fn()
+        cols = self.width_fn()
+        spin = self.spin_frames[self.tick % len(self.spin_frames)]
+        self.tick += 1
+        elapsed = format_elapsed(now - progress.started)
+        stage_text = progress.stage_label()
+        stalled = progress.is_stalled(now)
+        detail = progress.detail_line(now)
+        milestones = progress.pop_completed()
+
+        if not self.tty:
+            for label, dur in milestones:
+                self.stream.write(f"  {self.ok_mark} {label} ({format_elapsed(dur)})\n")
+            summary = f"  [{elapsed}] {stage_text} — {detail}"
+            if summary != self._last_plain_line:
+                self.stream.write(summary + "\n")
+                self._last_plain_line = summary
+            self.stream.flush()
+            return
+
+        buf = []
+        if self.drawn:
+            buf.append("\x1b[1A\r")
+        for label, dur in milestones:
+            ml = self._fit(f"  {self.ok_mark} {label} ({format_elapsed(dur)})", cols)
+            buf.append(f"\x1b[2K{self._c('32', ml)}\n")
+
+        line1_raw = self._fit(f"  {spin} {stage_text}   [{elapsed}]", cols)
+        line2_raw = self._fit(f"    {detail}", cols)
+        line1 = self._c("1;36", line1_raw)
+        line2 = self._c("33" if stalled else "2", line2_raw)
+        buf.append(f"\x1b[2K{line1}\n\r\x1b[2K{line2}")
+        self.stream.write("".join(buf))
+        self.stream.flush()
+        self.drawn = True
+
+    def finish(self, progress, rc, error_lines=(), now=None):
+        if now is None:
+            now = progress.now_fn()
+        cols = self.width_fn()
+        milestones = progress.pop_completed()
+        dur = format_elapsed(now - progress.stage_started)
+        total = format_elapsed(now - progress.started)
+        final_label = progress.stage_label()
+
+        if self.tty:
+            buf = []
+            if self.drawn:
+                buf.append("\x1b[1A\r\x1b[2K\n\r\x1b[2K\x1b[1A\r")
+            for label, mdur in milestones:
+                ml = self._fit(f"  {self.ok_mark} {label} ({format_elapsed(mdur)})", cols)
+                buf.append(f"\x1b[2K{self._c('32', ml)}\n")
+            if rc == 0:
+                end_line = self._fit(f"  {self.ok_mark} {final_label} ({dur}) — total {total}", cols)
+                buf.append(f"\x1b[2K{self._c('1;32', end_line)}\n")
+            else:
+                end_line = self._fit(f"  {self.fail_mark} Stopped during: {final_label} ({total})", cols)
+                buf.append(f"\x1b[2K{self._c('1;31', end_line)}\n")
+            buf.append("\x1b[?25h")
+            self.stream.write("".join(buf))
+        else:
+            for label, mdur in milestones:
+                self.stream.write(f"  {self.ok_mark} {label} ({format_elapsed(mdur)})\n")
+            if rc == 0:
+                self.stream.write(f"  {self.ok_mark} {final_label} ({dur}) — total {total}\n")
+            else:
+                self.stream.write(f"  {self.fail_mark} Stopped during: {final_label} ({total})\n")
+
+        if rc != 0 and error_lines:
+            self.stream.write("\n  Last output before the error:\n")
+            for ln in error_lines[-12:]:
+                self.stream.write(f"    {self._fit(ln, max(40, cols - 4))}\n")
+        self.stream.flush()
+
+
+def _tail_error_lines(paths, limit=12):
+    """Collect the last meaningful non-empty lines from capture logs on failure."""
+    found = []
+    for path in paths:
+        if not path or not os.path.isfile(path):
+            continue
+        try:
+            with open(path, "rb") as f:
+                f.seek(0, os.SEEK_END)
+                size = f.tell()
+                f.seek(max(0, size - 16384))
+                data = f.read().decode("utf-8", errors="replace")
+        except OSError:
+            continue
+        for raw in data.splitlines():
+            clean = strip_ansi(raw)
+            clean = ARCHINSTALL_PREFIX_RE.sub("", clean).strip()
+            if clean and not JSON_NOISE_RE.match(clean):
+                found.append(clean)
+        if found:
+            break
+    return found[-limit:]
+
+
+def run_archinstall_with_progress(
+    cmd, user="", mode="sunbird", name="Sunbird", log_paths=None,
+    stall_seconds=120.0, refresh_s=1.0, stream=None, unicode_ok=None,
+):
+    """Run archinstall without blocking it, refreshing a plain-English status line
+    every second from install.log, cmd_output.txt, captured stdout, step logs, and setup.log."""
+    paths = dict(log_paths or {})
+    install_log = paths.get("install", "/var/log/archinstall/install.log")
+    cmd_output_log = paths.get("cmd", "/var/log/archinstall/cmd_output.txt")
+    custom_log = paths.get("custom", "/mnt" + STEP_LOG_CHROOT)
+    setup_log = paths.get("setup", f"/mnt/home/{user}/.local/state/sunbird/setup.log" if user else "")
+    pacman_log = paths.get("pacman", "/mnt/var/log/pacman.log")
+    stdout_log = paths.get("stdout", "")
+
+    if not stdout_log:
+        try:
+            os.makedirs("/var/log/archinstall", exist_ok=True)
+            stdout_log = "/var/log/archinstall/sunbird-stdout.log"
+            open(stdout_log, "wb").close()
+        except OSError:
+            fd, stdout_log = tempfile.mkstemp(prefix="sunbird-archinstall-")
+            os.close(fd)
+
+    tailers = [
+        ("install", LogTailer(install_log, start_at_end=True)),
+        ("cmd", LogTailer(cmd_output_log, start_at_end=True)),
+        ("stdout", LogTailer(stdout_log, start_at_end=False)),
+        ("custom", LogTailer(custom_log, start_at_end=False)),
+        ("setup", LogTailer(setup_log, start_at_end=False)),
+        ("pacman", LogTailer(pacman_log, start_at_end=False)),
+    ]
+
+    progress = InstallProgress(user=user, mode=mode, stall_seconds=stall_seconds)
+    renderer = ProgressRenderer(stream=stream, unicode_ok=unicode_ok)
+    renderer.start(name)
+
+    def drain():
+        for src, tailer in tailers:
+            for ln in tailer.read_lines():
+                progress.feed_line(ln, source=src)
+
+    rc = 1
+    with open(stdout_log, "wb") as out_f:
+        proc = subprocess.Popen(cmd, stdin=subprocess.DEVNULL, stdout=out_f, stderr=subprocess.STDOUT)
+        try:
+            while True:
+                drain()
+                renderer.render(progress)
+                try:
+                    rc = proc.wait(timeout=refresh_s)
+                    break
+                except subprocess.TimeoutExpired:
+                    continue
+        except KeyboardInterrupt:
+            proc.terminate()
+            try:
+                rc = proc.wait(timeout=10)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                rc = proc.wait()
+            raise
+        finally:
+            drain()
+            err_lines = _tail_error_lines([stdout_log, install_log]) if rc != 0 else []
+            renderer.finish(progress, rc, error_lines=err_lines)
+    return rc
+
+
+def main():
+    if os.geteuid() != 0:
+        sys.exit("Run sunbird-install as root (on the Sunbird ISO you already are).")
+    st = curses.wrapper(run)
+    if st == "relaunch":
+        sys.exit(75)                        # /root/.zlogin restarts the screen with the new keyboard
+    if not st:
+        try:
+            os.remove(KB_FILE)
+        except OSError:
+            pass
+        print("Nothing was changed. Type sunbird-install to open the installer again.")
+        return
+    with open(BASE) as f:
+        cfg = json.load(f)
+    if st.get("mode") == "arch":            # plain Arch: base system, no desktop
+        cfg["packages"] = ["nano", "sudo", "git", "man-db", "bash-completion", "base-devel"]
+        cfg["services"] = []
+        cfg["custom_commands"] = []
+        cfg.pop("audio_config", None)
+    cfg["packages"] = sorted(set(cfg["packages"] + gpu_packages(st["driver"])))
+    if st["area"]:
+        # Make sure the backup GPT header sits at the very end of the disk (a disk
+        # partitioned in another enclosure can have it earlier; only that header
+        # moves), then measure the free space again.
+        subprocess.run(["sgdisk", "-e", st["disk"]["path"]], capture_output=True)
+        subprocess.run(["partprobe", st["disk"]["path"]], capture_output=True)
+        start = st["area"][0]
+        again = [a for a in free_areas(st["disk"]["path"]) if a[0] <= start < a[0] + a[1]]
+        if again:
+            st["area"] = (start, again[0][0] + again[0][1] - start)
+    cfg["disk_config"] = disk_config(st["disk"], st["area"])
+    cfg["hostname"] = st["host"]
+    if st.get("mode") != "arch":
+        # Try to replace the ISO's bundled sunbird-shell with the latest GitHub
+        # branch before copying /etc/skel to the user's home. If GitHub is
+        # unreachable or private, the bundled package stays installed untouched.
+        cfg.setdefault("custom_commands", []).insert(0, github_update_command(st["user"]))
+        # archinstall creates the user before it installs sunbird-shell, so the
+        # user's home misses Sunbird's /etc/skel files (hyprland.lua, the
+        # quickshell link, Sunbird settings) and Hyprland starts with its default
+        # config. Copy them in first; the commands below edit those files.
+        cfg["custom_commands"].insert(
+            1, f"cp -rT /etc/skel /home/{st['user']} && chown -R {st['user']}: /home/{st['user']}")
+        if st.get("wall") == "live":
+            cfg["custom_commands"].insert(2, "sed -i 's|~/Wallpapers/sunbird-glow.png|~/livewalls/sunbird-night.mp4|' "
+                                          f"/home/{st['user']}/.config/sunbird/config.json")
+    # archinstall copies the ISO's pacman.conf into the new system; its [sunbird]
+    # repo (file:///opt/sunbird-repo) only exists on the stick, and pacman -Syu
+    # would fail on it. Drop that block (and its comment) in the new system.
+    cfg.setdefault("custom_commands", []).append(
+        "sed -i '/^# Sunbird packages shipped inside this ISO/d; /^\\[sunbird\\]/,/^Server = file:\\/\\/\\/opt\\/sunbird-repo/d' /etc/pacman.conf")
+    if st.get("mode") == "arch":
+        pass
+    elif st["driver"] != "nvidia-open":     # no NVIDIA driver: drop Hyprland's NVIDIA settings
+        hl = ".config/hypr/hyprland.lua"
+        cfg.setdefault("custom_commands", []).append(
+            "sed -i '/LIBVA_DRIVER_NAME\", \"nvidia\"/d; /__GLX_VENDOR_LIBRARY_NAME\", \"nvidia\"/d; "
+            f"/NVD_BACKEND\", \"direct\"/d' /etc/skel/{hl} /home/{st['user']}/{hl} 2>/dev/null || true")
+    if st.get("kb", "us") != "us" and st.get("mode") != "arch":   # Sunbird: chosen keyboard, English second
+        hl = ".config/hypr/hyprland.lua"
+        cfg.setdefault("custom_commands", []).append(
+            f"sed -i 's/kb_layout  = \"us,ara\"/kb_layout  = \"{st['kb']},us\"/' "
+            f"/etc/skel/{hl} /home/{st['user']}/{hl} 2>/dev/null || true")
+        # SDDM / X11 ignores vconsole.conf and hyprland.lua; write 00-keyboard.conf so
+        # the login screen uses the same layout the password was typed in.
+        kb = st["kb"]
+        cfg["custom_commands"].append(
+            "mkdir -p /etc/X11/xorg.conf.d && printf "
+            "'Section \"InputClass\"\\n  Identifier \"system-keyboard\"\\n  MatchIsKeyboard \"on\"\\n"
+            f"  Option \"XkbLayout\" \"{kb},us\"\\n  Option \"XkbOptions\" \"grp:alt_shift_toggle\"\\nEndSection\\n' "
+            "> /etc/X11/xorg.conf.d/00-keyboard.conf")
+    if st["driver"] == "nvidia-open":
+        # Ensure DRM KMS modeset is active on NVIDIA for Wayland / Hyprland.
+        cfg.setdefault("custom_commands", []).append(
+            "mkdir -p /etc/modprobe.d && printf 'options nvidia_drm modeset=1\\n' > /etc/modprobe.d/sunbird-nvidia.conf")
+    if os.path.isdir("/sys/module/vmd"):
+        # Intel VMD/RST hid the NVMe until the live kernel loaded vmd; bake vmd into the
+        # target initramfs so the first boot can find its root disk.
+        cfg.setdefault("custom_commands", []).append(
+            "mkdir -p /etc/mkinitcpio.conf.d && printf 'MODULES+=(vmd)\\n' > /etc/mkinitcpio.conf.d/sunbird-vmd.conf "
+            "&& mkinitcpio -P")
+    if st.get("mode") != "arch":
+        # Sunbird's look for the rEFInd boot menu (extras/refind/sunbird).
+        cfg["custom_commands"].append(
+            "for d in /boot/EFI/refind /efi/EFI/refind /boot/efi/EFI/refind; do [ -f $d/refind.conf ] || continue; "
+            "mkdir -p $d/themes && cp -r /usr/share/sunbird/extras/refind/sunbird $d/themes/ && "
+            "(grep -q 'themes/sunbird/theme.conf' $d/refind.conf || "
+            "printf '%s\\n' 'include themes/sunbird/theme.conf' >> $d/refind.conf); "
+            "done; true")
+        # ArtCraft office apps now (as root, no password later). Last, so the
+        # ISO-only [sunbird] repo is already gone from pacman.conf.
+        cfg["custom_commands"].append(artcraft_install_command())
+        # ArtCraft apps open as native Wayland windows (sharp text) for every user
+        cfg["custom_commands"].append("bash /usr/share/sunbird/scripts/craft-wayland.sh --system || true")
+        # Quick per-user setup (links, GTK look, defaults, colour theme), done
+        # now as the new user so the desktop is ready at once. Slow extras
+        # (Hatter icons + hyprglass) run in the background at first login via
+        # sunbird-firstrun (which uses firstrun-done, not install-setup-done).
+        cfg["custom_commands"].append(sunbird_setup_command(st["user"]))
+    cfg["timezone"] = st["tz"]
+    cfg["locale_config"] = {"kb_layout": st.get("console", "us"), "sys_lang": "en_US.UTF-8", "sys_enc": "UTF-8"}
+    creds = {"!root-password": st["pw"],
+             "users": [{"username": st["user"], "!password": st["pw"], "sudo": True,
+                        "groups": ["video", "input"]}]}
+    tmp = tempfile.mkdtemp()
+    c1, c2 = os.path.join(tmp, "config.json"), os.path.join(tmp, "creds.json")
+    with open(c1, "w") as f:
+        json.dump(cfg, f)
+    with open(c2, "w") as f:
+        json.dump(creds, f)
+    os.chmod(c2, 0o600)
+    name = "Arch Linux" if st.get("mode") == "arch" else "Sunbird"
+    # Release any leftover /mnt mount or target-disk swap from an earlier failed try in this session.
+    subprocess.run(["umount", "-R", "/mnt"], capture_output=True)
+    for line in sh("lsblk", "-nrpo", "NAME,FSTYPE", st["disk"]["path"]).splitlines():
+        cols = line.split()
+        if len(cols) >= 2 and cols[1] == "swap":
+            subprocess.run(["swapoff", cols[0]], capture_output=True)
+    # Set the clock from HTTPS before checking mirrors or signatures (handles blocked NTP and dead CMOS).
+    sync_clock()
+    if not online():
+        os.remove(c2)
+        print("  Error: cannot reach the Arch Linux mirrors over HTTPS. The disk was not touched.")
+        print("  Check your network connection and run sunbird-install again.")
+        sys.exit(1)
+    # Capture active Wi-Fi credentials in memory before install (never written to config/logs).
+    wifi = collect_wifi_profile(st.get("wifi"))
+    # Make sure the live pacman keyring is ready before archinstall touches the disk.
+    if sh("systemctl", "is-active", "pacman-init.service").strip() == "activating":
+        for _ in range(30):
+            if sh("systemctl", "is-active", "pacman-init.service").strip() != "activating":
+                break
+            time.sleep(1)
+    if not sh("pacman-key", "--list-keys").strip():
+        print("  Preparing the Arch package keyring…")
+        subprocess.run(["pacman-key", "--init"], capture_output=True)
+        subprocess.run(["pacman-key", "--populate", "archlinux"], capture_output=True)
+    code = run_archinstall_with_progress(
+        ["archinstall", "--config", c1, "--creds", c2, "--silent", "--skip-ntp", "--skip-wkd"],
+        user=st["user"],
+        mode=st.get("mode", "sunbird"),
+        name=name,
+    )
+    os.remove(c2)
+    if code == 0:
+        if wifi:
+            # archinstall leaves /mnt mounted on exit; carry the live Wi-Fi profile into the target.
+            try:
+                if write_nm_wifi(wifi):
+                    os.sync()
+            except OSError:
+                print("  Note: could not carry over the Wi-Fi connection; reconnect after booting.")
+        try:
+            input(f"\n  {name} is installed. Remove the USB stick, then press Enter to restart. ")
+        except EOFError:
+            pass
+        subprocess.call(["systemctl", "reboot"])
+    else:
+        print("\n  The installation stopped with an error. Take a photo of the screen and ask for help.")
+        print("  The full log is in /var/log/archinstall/install.log")
+        try:
+            input("  Press Enter to close. ")
+        except EOFError:
+            pass
+    sys.exit(code)
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,8 @@
+[SddmGreeterTheme]
+Name=sunbird-dawn
+Description=Sunbird: dawn sky, olive branch, keffiyeh and the Palestine sunbird
+Author=Sunbird
+Type=sddm-theme
+MainScript=Main.qml
+ConfigFile=theme.conf
+QtVersion=6

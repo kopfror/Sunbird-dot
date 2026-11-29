@@ -1,0 +1,5 @@
+module qs.modules.dashboard
+Dashboard 1.0 Dashboard.qml
+CircularProgress 1.0 CircularProgress.qml
+Performance 1.0 Performance.qml
+WeatherTab 1.0 WeatherTab.qml

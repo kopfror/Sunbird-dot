@@ -1,0 +1,6 @@
+singleton Tokens 1.0 Tokens.qml
+singleton I18n 1.0 I18n.qml
+singleton Wm 1.0 Wm.qml
+singleton Flags 1.0 Flags.qml
+singleton PowerProfiles 1.0 PowerProfiles.qml
+singleton OsdFeed 1.0 OsdFeed.qml

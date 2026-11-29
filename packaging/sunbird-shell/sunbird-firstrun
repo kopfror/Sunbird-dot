@@ -1,0 +1,130 @@
+#!/usr/bin/env bash
+# Sunbird ISO: at the first login, finish slow per-user extras in the background
+# (Hatter file-manager icons + hyprglass liquid glass plugin), with desktop
+# notifications, no terminal window, and no password prompt.
+#
+# Quick per-user setup (links, GTK look, defaults, palette) already ran during
+# the install and wrote install-setup-done; if that marker is missing, this
+# script runs it silently first. Once Hatter is ready, firstrun-done is written
+# so subsequent logins exit immediately.
+set -uo pipefail
+
+state_dir="${XDG_STATE_HOME:-$HOME/.local/state}/sunbird"
+data_dir="${XDG_DATA_HOME:-$HOME/.local/share}/sunbird"
+share_dir="${SUNBIRD_SHARE_DIR:-/usr/share/sunbird}"
+
+marker="$state_dir/firstrun-done"
+setup_marker="$state_dir/install-setup-done"
+lock_file="$state_dir/firstrun.lock"
+log_file="$state_dir/firstrun.log"
+
+[[ -e "$marker" ]] && exit 0
+mkdir -p "$state_dir" "$data_dir"
+
+if [[ "${1:-}" != "--foreground" ]]; then
+    nohup "$0" --foreground </dev/null >>"$log_file" 2>&1 &
+    exit 0
+fi
+
+exec {lock_fd}>"$lock_file"
+if ! flock -n "$lock_fd"; then
+    exit 0
+fi
+
+log() {
+    printf '[%s] %s\n' "$(date '+%F %T')" "$*" >>"$log_file"
+}
+
+notify() {
+    command -v notify-send >/dev/null 2>&1 || return 0
+    notify-send -a Sunbird "$@" >/dev/null 2>&1 || true
+}
+
+wait_for_internet() {
+    local tries="${SUNBIRD_FIRSTRUN_NET_TRIES:-12}"
+    local interval="${SUNBIRD_FIRSTRUN_NET_INTERVAL:-5}"
+    local url="${SUNBIRD_FIRSTRUN_NET_URL:-https://github.com}"
+    local i
+    for ((i = 0; i < tries; i++)); do
+        if curl -fsSI --connect-timeout 3 --max-time 5 -o /dev/null "$url" 2>/dev/null; then
+            return 0
+        fi
+        ((i + 1 < tries)) && sleep "$interval"
+    done
+    return 1
+}
+
+log "Starting Sunbird first-login background setup"
+
+# Fallback: if quick setup did not complete during ISO install, run it silently now.
+if [[ ! -e "$setup_marker" ]]; then
+    log "install-setup-done missing; running quick first-login setup silently"
+    if "$share_dir/scripts/install.sh" --first-login --yes >>"$log_file" 2>&1; then
+        python3 "$share_dir/scripts/palette.py" apply sunbird >>"$log_file" 2>&1 || true
+        touch "$setup_marker"
+    else
+        log "Quick first-login setup returned non-zero (continuing)"
+    fi
+fi
+
+# Give Quickshell's notification daemon a moment to come up after login.
+delay="${SUNBIRD_FIRSTRUN_DELAY:-4}"
+((delay > 0)) && sleep "$delay"
+
+# Ensure liquid glass (hyprglass) background build is triggered (idempotent via flock).
+# ArtCraft: sharp text (in case it was installed or updated after the install)
+bash "$share_dir/scripts/craft-wayland.sh" >>"$log_file" 2>&1 || true
+
+if [[ -x "$share_dir/scripts/hyprglass.sh" ]]; then
+    log "Triggering hyprglass background check/build"
+    "$share_dir/scripts/hyprglass.sh" >>"$log_file" 2>&1 || true
+fi
+
+hatter_dir="$data_dir/Hatter"
+hatter_repo="${SUNBIRD_HATTER_REPO:-https://github.com/Mibea/Hatter.git}"
+hatter_timeout="${SUNBIRD_HATTER_TIMEOUT:-600}"
+
+apply_icons() {
+    if [[ -f "$state_dir/colors.json" ]]; then
+        python3 "$share_dir/scripts/folder-color.py" >>"$log_file" 2>&1 || true
+    else
+        python3 "$share_dir/scripts/folder-color.py" --hex '#62a0ea' >>"$log_file" 2>&1 || true
+    fi
+}
+
+if [[ -d "$hatter_dir/Hatter/scalable" ]]; then
+    log "Hatter icons already present"
+    apply_icons
+    touch "$marker"
+    exit 0
+fi
+
+if ! wait_for_internet; then
+    log "No internet connection; deferring Hatter icons download to next login"
+    notify "Sunbird setup" "Waiting for internet to download file-manager icons (will retry next login)."
+    exit 0
+fi
+
+notify "Sunbird setup" "Finishing setup in the background: downloading file-manager icons…"
+log "Cloning Hatter icons from $hatter_repo (timeout ${hatter_timeout}s)"
+
+tmp_hatter="$data_dir/.Hatter.tmp"
+rm -rf "$tmp_hatter"
+
+if GIT_TERMINAL_PROMPT=0 GIT_CONFIG_NOSYSTEM=1 \
+    timeout --kill-after=15 "$hatter_timeout" \
+    git -c credential.helper= -c http.lowSpeedLimit=1000 -c http.lowSpeedTime=60 \
+    clone --depth 1 "$hatter_repo" "$tmp_hatter" >>"$log_file" 2>&1 \
+    && [[ -d "$tmp_hatter/Hatter/scalable" ]]; then
+    rm -rf "$hatter_dir"
+    mv "$tmp_hatter" "$hatter_dir"
+    log "Hatter icons downloaded; applying icon theme"
+    apply_icons
+    touch "$marker"
+    notify "Sunbird setup" "File-manager icons (Hatter) are ready."
+    log "First-login background setup complete"
+else
+    rm -rf "$tmp_hatter"
+    log "Hatter icons download failed or timed out; keeping Papirus icons and retrying next login"
+    notify "Sunbird setup" "Could not download Hatter icons yet; using Papirus icons for now and will retry next login."
+fi

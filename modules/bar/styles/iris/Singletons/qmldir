@@ -1,0 +1,15 @@
+singleton Tokens 1.0 Tokens.qml
+singleton Theme 1.0 Theme.qml
+singleton I18n 1.0 I18n.qml
+singleton Wm 1.0 Wm.qml
+singleton OsdFeed 1.0 OsdFeed.qml
+singleton Dock 1.0 Dock.qml
+singleton Equalizer 1.0 Equalizer.qml
+singleton Session 1.0 Session.qml
+singleton Polkit 1.0 Polkit.qml
+singleton Notifs 1.0 Notifs.qml
+singleton Network 1.0 Network.qml
+singleton Tray 1.0 Tray.qml
+singleton TimeFormat 1.0 TimeFormat.qml
+StageFramedLayer 1.0 StageFramedLayer.qml
+singleton UiPreferences 1.0 UiPreferences.qml

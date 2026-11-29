@@ -1,0 +1,12 @@
+singleton Palette 1.0 Palette.qml
+Card 1.0 Card.qml
+Chip 1.0 Chip.qml
+Dropdown 1.0 Dropdown.qml
+Icon 1.0 Icon.qml
+SectionLabel 1.0 SectionLabel.qml
+Segmented 1.0 Segmented.qml
+SettingRow 1.0 SettingRow.qml
+SliderControl 1.0 SliderControl.qml
+Toggle 1.0 Toggle.qml
+HyprSlider 1.0 HyprSlider.qml
+HyprToggle 1.0 HyprToggle.qml

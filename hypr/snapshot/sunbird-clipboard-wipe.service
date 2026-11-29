@@ -1,0 +1,11 @@
+[Unit]
+Description=Sunbird: wipe clipboard history when the session ends (shutdown, reboot, logout)
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/true
+ExecStop=/usr/bin/cliphist wipe
+
+[Install]
+WantedBy=default.target

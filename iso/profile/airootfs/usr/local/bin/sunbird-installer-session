@@ -1,0 +1,104 @@
+#!/usr/bin/env bash
+# Sunbird live installer session, started by /root/.zlogin on tty1.
+#
+# Runs sunbird-install full screen in a tiny Wayland kiosk (cage) with a
+# truecolor terminal (foot), and falls back to the plain console when no
+# graphics are possible. Lessons taken from how Ryoku's ISO does it:
+#  - software rendering (pixman): the live system has no GPU driver yet, so a
+#    GL renderer fails on NVIDIA and in VMs and we used to land on the console;
+#  - wait for KMS before measuring the screen;
+#  - one screen only (cage -m last), font sized to the panel;
+#  - try the kiosk a few times, then the console; never a silent bare shell.
+export COLORTERM=truecolor
+export WLR_RENDERER=pixman
+export WLR_RENDERER_ALLOW_SOFTWARE=1
+
+log=/var/log/sunbird-session.log
+kbfile=/tmp/sunbird-keyboard        # written by the keyboard step (exit code 75)
+rm -f "$kbfile" /tmp/.sunbird-code
+
+wait_for_kms() {
+    local n=0
+    while ((n++ < 25)); do
+        compgen -G '/dev/dri/card*' >/dev/null 2>&1 \
+            && grep -qxs connected /sys/class/drm/card*-*/status && return 0
+        sleep 0.2
+    done
+    return 1
+}
+
+# panel height of the first connected screen (for the font size)
+panel_h() {
+    local c st mode
+    for c in /sys/class/drm/card*-*; do
+        [[ -r $c/status && -r $c/modes ]] || continue
+        read -r st <"$c/status"; [[ $st == connected ]] || continue
+        read -r mode <"$c/modes" || continue
+        [[ $mode == *x* ]] && { mode=${mode#*x}; echo "${mode%%[^0-9]*}"; return; }
+    done
+    echo 1080
+}
+
+run_graphical() {
+    command -v cage >/dev/null && command -v foot >/dev/null || return 1
+    compgen -G '/dev/dri/card*' >/dev/null 2>&1 || return 1
+    local kb=us h pt
+    [[ -r $kbfile ]] && kb="$(cut -d' ' -f1 "$kbfile")"
+    [[ $kb == us ]] || kb="$kb,us"                 # English second, Alt+Shift switches
+    h=$(panel_h); pt=$(( (13 * h + 540) / 1080 )); ((pt < 9)) && pt=9; ((pt > 28)) && pt=28
+    rm -f /tmp/.sunbird-code
+    XKB_DEFAULT_LAYOUT="$kb" XKB_DEFAULT_OPTIONS=grp:alt_shift_toggle \
+        cage -m last -- foot -c /usr/share/sunbird-iso/foot.ini -o main.dpi-aware=no \
+        -f "JetBrainsMono Nerd Font:size=$pt" \
+        sh -c 'sunbird-install; echo $? > /tmp/.sunbird-code' >>"$log" 2>&1
+    [[ -e /tmp/.sunbird-code ]]                    # it really ran (not a cage failure)
+}
+
+# Size the kernel VT font from the framebuffer on HiDPI screens, keeping >= 96x30 cells.
+size_console_font() {
+    command -v setfont >/dev/null 2>&1 || return 0
+    local w h name cw ch
+    [[ -r /sys/class/graphics/fb0/virtual_size ]] || return 0
+    IFS=, read -r w h </sys/class/graphics/fb0/virtual_size || return 0
+    [[ $w =~ ^[0-9]+$ && $h =~ ^[0-9]+$ ]] && ((w > 0 && h > 0)) || return 0
+    for entry in "solar24x32 24 32" "latarcyrheb-sun32 16 32" "iso01-12x22 12 22"; do
+        read -r name cw ch <<<"$entry"
+        if ((w / cw >= 96 && h / ch >= 30)); then
+            setfont "$name" 2>>"$log" && echo "console ${w}x${h}, font $name" >>"$log"
+            return 0
+        fi
+    done
+}
+
+run_console() {
+    size_console_font
+    echo "Sunbird: the full-screen installer could not start; using the plain screen." >&2
+    sunbird-install
+}
+
+wait_for_kms || echo "no KMS screen appeared; using the console" >>"$log"
+if ! compgen -G '/dev/dri/card*' >/dev/null 2>&1; then
+    run_console
+else
+    tries=0
+    while :; do
+        if run_graphical; then
+            [[ "$(cat /tmp/.sunbird-code 2>/dev/null)" == 75 ]] && { tries=0; continue; }   # new keyboard: start again
+            break
+        fi
+        tries=$((tries + 1))
+        if ((tries >= 3)); then
+            run_console
+            break
+        fi
+        sleep 1
+    done
+fi
+
+cat >&2 <<'MSG'
+
+  The Sunbird installer has closed; this is a plain root shell.
+  Type  sunbird-install  to open it again.
+  If an install failed, its log is /var/log/archinstall/install.log
+
+MSG

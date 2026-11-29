@@ -1,0 +1,131 @@
+{
+    "appearance": {
+        "accent": "",
+        "animationScale": 1,
+        "cursorSize": 24,
+        "cursorTheme": "Breeze_Light",
+        "fontIcon": "Material Symbols Rounded",
+        "fontMono": "JetBrainsMono Nerd Font",
+        "fontSans": "Rubik",
+        "fontScale": 1,
+        "iconTheme": "Papirus",
+        "mode": "dark",
+        "palette": "sunbird",
+        "panelOpacity": 0.86,
+        "roundingScale": 1,
+        "spacingScale": 1
+    },
+    "bar": {
+        "centreWidgets": [
+            "clock"
+        ],
+        "enabled": true,
+        "height": 36,
+        "leftWidgets": [
+            "media"
+        ],
+        "monitors": "primary",
+        "position": "top",
+        "quotes": true,
+        "quotesEvery": 5,
+        "railWidgets": [
+            "workspaces",
+            "window",
+            "tray",
+            "audio",
+            "network",
+            "bluetooth",
+            "battery"
+        ],
+        "railWidth": 48,
+        "rightWidgets": [
+            "layout"
+        ],
+        "showDate": true,
+        "showTray": true,
+        "style": "sunbird",
+        "workspaces": 4
+    },
+    "dashboard": {
+        "showMedia": true,
+        "showPerformance": true,
+        "showWeather": true
+    },
+    "display": {
+        "nightLight": false,
+        "nightSchedule": "20-07",
+        "nightTemp": 3503
+    },
+    "dock": {
+        "autohide": false,
+        "edgeGap": 9,
+        "enabled": false,
+        "frost": true,
+        "labels": true,
+        "magnify": true,
+        "media": false,
+        "pinned": [],
+        "position": "bottom",
+        "revealOnEmpty": true,
+        "shadow": true,
+        "size": 44,
+        "style": "tanzaku"
+    },
+    "general": {
+        "clock24h": false,
+        "clockSeconds": false,
+        "dateFormat": "ddd d MMM",
+        "fileManager": "nautilus",
+        "firstDayOfWeek": 1,
+        "terminal": "kitty"
+    },
+    "launcher": {
+        "backdropBlur": true,
+        "cardWidth": 560,
+        "maxResults": 8,
+        "showClock": true,
+        "showGreeting": true,
+        "sortByUsage": true
+    },
+    "lock": {
+        "dimAfter": 0,
+        "lockAfter": 0,
+        "lockOnSleep": false,
+        "screenOffAfter": 0,
+        "sleepAfter": 0,
+        "theme": "sunbird-dawn"
+    },
+    "notifications": {
+        "doNotDisturb": false,
+        "historyLimit": 100,
+        "maxVisible": 3,
+        "mutedApps": [],
+        "position": "top-right",
+        "quietHours": "off",
+        "sound": false,
+        "soundVolume": 0.8,
+        "timeoutMs": 3000
+    },
+    "power": {
+        "lidAction": "suspend",
+        "lowBattery": 15,
+        "powerKeyAction": "menu"
+    },
+    "services": {
+        "audioMaxVolume": 1,
+        "audioStep": 0.05,
+        "bluetoothOn": false,
+        "brightnessStep": 0.05,
+        "statsIntervalMs": 2000
+    },
+    "wallpaper": {
+        "auto": false,
+        "fit": "crop",
+        "folder": "~/Wallpapers",
+        "intervalMin": 5,
+        "path": "",
+        "perMonitor": false,
+        "scheme": "scheme-tonal-spot",
+        "startFile": "~/Wallpapers/sunbird-glow.png"
+    }
+}

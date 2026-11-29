@@ -1,0 +1,14 @@
+[
+ {
+  "from": "SUPER + Q",
+  "to": "SUPER + Return"
+ },
+ {
+  "from": "SUPER + V",
+  "to": "SUPER + SHIFT + V"
+ },
+ {
+  "from": "SUPER + C",
+  "to": "SUPER + Q"
+ }
+]

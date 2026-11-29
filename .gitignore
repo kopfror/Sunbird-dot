@@ -1,0 +1,20 @@
+__pycache__/
+iso/work/
+iso/out/
+iso/pkgs/
+iso/profile/airootfs/opt/sunbird-repo/
+
+# Built locally by tools/ryogami/build.sh from pinned Ryoku source (GPL-3)
+tools/ryogami/.config/pulse/
+tools/ryogami/bin/ryogami
+tools/ryogami/bin/ryogami-live
+tools/ryogami/qml/Ryoku/Ryogami/libryogami-picker.so
+tools/ryogami/qml/Ryoku/Ryogami/libryogami-pickerplugin.so
+
+# Internal development notes, task briefs/reports, and local agent helper
+docs/tasks/
+docs/LATER.md
+docs/PUBLISH-CHECKLIST.md
+scripts/agent.sh
+promo/rendered/
+promo/previews/

@@ -1,0 +1,69 @@
+# Sunbird desktop shell as a pacman package (used by the Sunbird ISO).
+# Built by iso/build.sh from a snapshot of this repository (sunbird-src.tar.gz).
+pkgname=sunbird-shell
+pkgver=0.1
+pkgrel=1
+pkgdesc="Sunbird: a Quickshell desktop shell for Hyprland"
+arch=('x86_64')
+url="https://github.com/kopfror/Sunbird-dot"
+license=('GPL-3.0-or-later')
+depends=(hyprland quickshell qt6-5compat qt6-declarative qt6-multimedia matugen awww kitty python sddm)
+makedepends=(go cmake ninja wayland wayland-protocols ffmpeg qt6-shadertools vulkan-headers)
+source=("sunbird-src.tar.gz" "sunbird-firstrun")
+sha256sums=('SKIP' 'SKIP')
+
+build() {
+    # iso/build.sh prebuilds ryogami into sunbird-src.tar.gz; build here too
+    # when makepkg is invoked directly from a clean source tarball.
+    if [[ ! -x "$srcdir/sunbird/tools/ryogami/bin/ryogami" || ! -f "$srcdir/sunbird/tools/ryogami/qml/Ryoku/Ryogami/libryogami-picker.so" ]]; then
+        "$srcdir/sunbird/tools/ryogami/build.sh" --dest "$srcdir/sunbird/tools/ryogami"
+    fi
+}
+
+package() {
+    local share="$pkgdir/usr/share/sunbird"
+    install -d "$share"
+    cp -a --no-preserve=ownership "$srcdir/sunbird/." "$share/"
+
+    # Fresh users get a ready desktop: Hyprland config, Sunbird defaults and
+    # the link Quickshell looks for (qs -c sunbird).
+    install -Dm644 "$share/hypr/snapshot/hyprland.lua" "$pkgdir/etc/skel/.config/hypr/hyprland.lua"
+    install -d "$pkgdir/etc/skel/.config/sunbird" "$pkgdir/etc/skel/.config/quickshell"
+    cp -a --no-preserve=ownership "$share/hypr/snapshot/sunbird-config/." "$pkgdir/etc/skel/.config/sunbird/"
+    ln -s /usr/share/sunbird "$pkgdir/etc/skel/.config/quickshell/sunbird"
+    ln -s /usr/share/sunbird/hypr/hypridle.conf "$pkgdir/etc/skel/.config/hypr/hypridle.conf"
+    ln -s /usr/share/sunbird/hypr/hyprlock.conf "$pkgdir/etc/skel/.config/hypr/hyprlock.conf"
+
+    # Kitty translucency for Hyprland blur / hyprglass liquid glass (kept in a
+    # Sunbird-owned file included from kitty.conf; never touches kitty colours).
+    install -d "$pkgdir/etc/skel/.config/kitty"
+    ln -s /usr/share/sunbird/extras/kitty/sunbird-glass.conf "$pkgdir/etc/skel/.config/kitty/sunbird-glass.conf"
+    if ! grep -qE '^[[:space:]]*(glob)?include[[:space:]]+.*sunbird-glass\.conf' "$pkgdir/etc/skel/.config/kitty/kitty.conf" 2>/dev/null; then
+        printf '# Sunbird: translucent background for blur / hyprglass liquid glass\ninclude sunbird-glass.conf\n' \
+            >> "$pkgdir/etc/skel/.config/kitty/kitty.conf"
+    fi
+    if ! grep -qE '^[[:space:]]*(glob)?include[[:space:]]+current-theme\.conf\b' "$pkgdir/etc/skel/.config/kitty/kitty.conf" 2>/dev/null; then
+        printf '# Sunbird theme colours (written by matugen / palette.py, reloaded on SIGUSR1).\nglobinclude current-theme.conf\n' \
+            >> "$pkgdir/etc/skel/.config/kitty/kitty.conf"
+    fi
+
+    # Sunbird's own wallpapers (stills + animated) in every new user's folders.
+    install -d "$pkgdir/etc/skel/Wallpapers" "$pkgdir/etc/skel/livewalls"
+    # stills: glow and keffiyeh; night and grove are animated only
+    install -m644 "$share"/assets/wallpapers/sunbird-{glow,keffiyeh}.png "$pkgdir/etc/skel/Wallpapers/"
+    install -m644 "$share"/assets/wallpapers/sunbird-*.mp4 "$pkgdir/etc/skel/livewalls/"
+
+    # Sunbird's login screen (SDDM theme sunbird-dawn), ready at the first boot.
+    install -d "$pkgdir/usr/share/sddm/themes"
+    cp -a --no-preserve=ownership "$share/lockscreen/qylock-upstream/themes/sunbird-dawn" "$pkgdir/usr/share/sddm/themes/sunbird-dawn"
+    install -d "$pkgdir/etc/sddm.conf.d"
+    printf '[Theme]\nCurrent=sunbird-dawn\n' > "$pkgdir/etc/sddm.conf.d/10-sunbird-theme.conf"
+
+    install -Dm755 "$srcdir/sunbird-firstrun" "$pkgdir/usr/bin/sunbird-firstrun"
+    install -Dm644 "$share/hypr/snapshot/sunbird-clipboard-wipe.service" \
+        "$pkgdir/usr/lib/systemd/user/sunbird-clipboard-wipe.service"
+    install -Dm644 "$share/extras/udev/90-sunbird-battery.rules" \
+        "$pkgdir/usr/lib/udev/rules.d/90-sunbird-battery.rules"
+    install -Dm644 "$share/hypr/snapshot/10-sunbird-stop-timeout.conf" \
+        "$pkgdir/etc/systemd/user.conf.d/10-sunbird-stop-timeout.conf"
+}

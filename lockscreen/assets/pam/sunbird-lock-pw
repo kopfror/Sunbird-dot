@@ -1,0 +1,17 @@
+#%PAM-1.0
+# Sunbird in-session lock — PASSWORD conversation
+#
+# Second of the lock screen's two parallel PAM conversations (see
+# sunbird-lock for the fingerprint one). Starts once secure lock proof is
+# published for the foreground login1 session, keeping a password prompt ready.
+#
+# MODULE STACK:
+#   auth  required    pam_unix.so nullok  <- typed password
+#   account required  pam_unix.so         <- account validation
+#   password required pam_deny.so         <- no password changes
+#   session required  pam_unix.so         <- session setup
+
+auth        required    pam_unix.so nullok
+account     required    pam_unix.so
+password    required    pam_deny.so
+session     required    pam_unix.so

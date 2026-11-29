@@ -1,0 +1,12 @@
+[
+ {
+  "name": "Clipboard history",
+  "keys": "SUPER + V",
+  "command": "qs -c sunbird ipc call clipboard toggle"
+ },
+ {
+  "name": "End task (force-quit app)",
+  "keys": "SUPER + SHIFT + Q",
+  "command": "$HOME/.config/quickshell/sunbird/scripts/end-task.sh"
+ }
+]

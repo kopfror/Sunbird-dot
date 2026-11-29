@@ -1,0 +1,4 @@
+module qs.modules.switcher
+Switcher 1.0 Switcher.qml
+SwitcherWindow 1.0 SwitcherWindow.qml
+SwitcherCard 1.0 SwitcherCard.qml

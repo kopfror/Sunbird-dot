@@ -1,0 +1,122 @@
+/* Written by matugen (Sunbird): GTK 3 / GTK 4 (libadwaita) apps such as
+ * Nautilus follow the theme colours from the wallpaper. Do not edit by hand. */
+/* Neutral dark background (libadwaita default) and a FIXED light-blue accent
+ * (user, 2026-11-26): it does not follow the wallpaper. */
+@define-color accent_color #99c1f1;
+@define-color accent_bg_color #62a0ea;
+@define-color accent_fg_color #ffffff;
+:root {
+    --accent-color: #99c1f1;
+    --accent-bg-color: #62a0ea;
+    --accent-fg-color: #ffffff;
+}
+@define-color destructive_color {{colors.error.default.hex}};
+
+/* ---- Sunbird look (matches the bar, dashboard and settings) ---- */
+
+/* Glass: the window is slightly see-through so Hyprland's blur shows. */
+window.background,
+.nautilus-window {
+    background-color: alpha(@window_bg_color, 0.90);
+}
+
+/* Headers blend into the window, no hard lines. */
+headerbar,
+.top-bar headerbar,
+.titlebar {
+    background-color: transparent;
+    box-shadow: none;
+    border-bottom: none;
+}
+
+/* Sidebar: a soft panel like the L bar rail. */
+.navigation-sidebar,
+.sidebar-pane,
+.nautilus-window .sidebar-pane {
+    background-color: alpha(@sidebar_bg_color, 0.70);
+}
+.navigation-sidebar > row,
+.navigation-sidebar row {
+    border-radius: 12px;
+    margin: 2px 8px;
+    padding: 6px 10px;
+}
+.navigation-sidebar row:hover {
+    background-color: color-mix(in srgb, var(--accent-bg-color) 10%, transparent);
+}
+.navigation-sidebar row:selected,
+.navigation-sidebar row:selected:hover {
+    background-color: color-mix(in srgb, var(--accent-bg-color) 22%, transparent);
+    color: @window_fg_color;
+}
+.navigation-sidebar row:selected image {
+    color: var(--accent-color);
+}
+
+/* Files and folders: rounded tiles, soft theme-coloured selection. */
+gridview > child,
+columnview > listview > row,
+.nautilus-grid-view gridview > child {
+    border-radius: 14px;
+}
+gridview > child:hover,
+columnview > listview > row:hover {
+    background-color: color-mix(in srgb, var(--accent-bg-color) 8%, transparent);
+}
+gridview > child:selected,
+columnview > listview > row:selected {
+    background-color: color-mix(in srgb, var(--accent-bg-color) 24%, transparent);
+    color: @window_fg_color;
+}
+
+/* Path bar and search: capsules like the clock. */
+.path-bar-box,
+.linked.path-bar,
+searchbar entry,
+entry.search {
+    border-radius: 999px;
+}
+.path-bar-box,
+.linked.path-bar {
+    background-color: color-mix(in srgb, var(--accent-bg-color) 9%, transparent);
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent-bg-color) 22%, transparent);
+}
+
+/* Buttons and menus: rounded, quiet. */
+button {
+    border-radius: 10px;
+}
+popover > contents,
+popover.menu > contents {
+    border-radius: 16px;
+    background-color: alpha(@popover_bg_color, 0.96);
+    box-shadow: 0 0 0 1px alpha(@borders, 0.5);
+}
+
+/* Thin scrollbars. */
+scrollbar slider {
+    min-width: 4px;
+    min-height: 4px;
+    border-radius: 999px;
+    background-color: alpha(@window_fg_color, 0.45);
+}
+
+/* ---- Smoother feel ---- */
+gridview > child,
+columnview > listview > row,
+.navigation-sidebar row,
+button {
+    transition: background-color 160ms ease-out, color 160ms ease-out, box-shadow 160ms ease-out;
+}
+/* Image and video thumbnails with soft corners. */
+gridview > child picture,
+gridview > child .thumbnail,
+.nautilus-grid-view .icon-item-background {
+    border-radius: 10px;
+}
+/* The current folder in the path bar stands out. */
+.path-bar .current-dir,
+.path-buttons-box button:last-child {
+    color: var(--accent-color);
+    font-weight: bold;
+}

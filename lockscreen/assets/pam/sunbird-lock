@@ -1,0 +1,19 @@
+#%PAM-1.0
+# Sunbird in-session lock — FINGERPRINT conversation
+#
+# One of the lock screen's TWO parallel PAM conversations (see
+# sunbird-lock-pw for the password one). Loaded by PamContext.configDirectory
+# from the lock's own assets/pam/.
+#
+# MODULE STACK:
+#   auth  sufficient  pam_fprintd.so timeout=-1   <- touch-to-unlock
+#   auth  required    pam_deny.so                 <- 3 misreads => fail => re-arm
+#   account required  pam_unix.so                 <- account validation
+#   password required pam_deny.so                 <- no password changes
+#   session required  pam_unix.so                 <- session setup
+
+auth        sufficient  pam_fprintd.so timeout=-1
+auth        required    pam_deny.so
+account     required    pam_unix.so
+password    required    pam_deny.so
+session     required    pam_unix.so

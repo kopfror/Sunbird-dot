@@ -1,0 +1,42 @@
+pragma Singleton
+import QtQuick
+import Quickshell
+import Quickshell.Io
+import "../../"
+
+Item {
+    id: controller
+
+    signal setIndexRequested(var screen, string index)
+    signal showNotesRequested(var screen)
+
+    function targetScreen(screen) {
+        if (screen) return screen;
+        if (Quickshell.cursorScreen) return Quickshell.cursorScreen;
+        return Quickshell.screens && Quickshell.screens.length > 0 ? Quickshell.screens[0] : null;
+    }
+
+    function setIndex(index, screen) {
+        let target = targetScreen(screen);
+        if (target) controller.setIndexRequested(target, index);
+    }
+
+    function showNotes(screen) {
+        let target = targetScreen(screen);
+        if (target) controller.showNotesRequested(target);
+    }
+
+    IpcHandler {
+        target: "floating"
+
+        function setIndex(index: string) {
+            controller.setIndex(index, null);
+        }
+
+        function showNotes() {
+            controller.showNotes(null);
+        }
+
+        function forceReload() {}
+    }
+}

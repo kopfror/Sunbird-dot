@@ -1,0 +1,37 @@
+# matugen config for Sunbird.
+# Used by scripts/apply-wallpaper.sh:
+#   matugen image <file> -c <repo>/matugen/config.toml -m dark -t scheme-tonal-spot
+# Writes the colour roles Theme.qml reads (snake_case keys, plus "_mode").
+#
+# input_path is relative to this file; other apps (kitty, gtk, hyprland
+# borders, ...) can get their own [templates.*] blocks here later.
+
+[config]
+
+[templates.sunbird]
+input_path = "templates/colors.json"
+output_path = "~/.local/state/sunbird/colors.json"
+
+# Window borders (focused window highlight) in the theme colours.
+[templates.hyprborders]
+input_path = "templates/hypr-colors.lua"
+output_path = "~/.config/sunbird/hypr-colors.lua"
+post_hook = "hyprctl eval \"$(grep -v '^--' ~/.config/sunbird/hypr-colors.lua)\" >/dev/null 2>&1 || true"
+
+# GTK 4 / libadwaita (Nautilus, ...) and GTK 3 apps in the theme colours.
+[templates.gtk4]
+input_path = "templates/gtk.css"
+output_path = "~/.config/gtk-4.0/gtk.css"
+# Folder icons follow the theme colour too (Papirus-Sunbird user icon theme).
+# Folders stay a fixed light blue (user); remove --hex ... to follow the theme again.
+post_hook = "python3 ~/.config/quickshell/sunbird/scripts/folder-color.py --hex '#62a0ea' >/dev/null 2>&1 || true"
+
+[templates.gtk3]
+input_path = "templates/gtk.css"
+output_path = "~/.config/gtk-3.0/gtk.css"
+
+# Kitty terminal colours (reloaded live via SIGUSR1; leaves kitty.conf untouched).
+[templates.kitty]
+input_path = "templates/kitty-colors.conf"
+output_path = "~/.config/kitty/current-theme.conf"
+post_hook = "python3 ~/.config/quickshell/sunbird/scripts/kitty-theme.py --reload-only >/dev/null 2>&1 || true"

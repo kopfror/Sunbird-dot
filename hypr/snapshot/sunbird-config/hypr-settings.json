@@ -1,0 +1,14 @@
+{
+ "general:layout": "dwindle",
+ "general:gaps_in": 5,
+ "general:gaps_out": 5,
+ "general:border_size": 1,
+ "decoration:rounding": 17,
+ "decoration:blur:size": 20,
+ "animations:enabled": true,
+ "decoration:inactive_opacity": 1,
+ "decoration:shadow:enabled": true,
+ "decoration:blur:enabled": true,
+ "sunbird:render_unfocused": true,
+ "decoration:blur:passes": 1
+}
