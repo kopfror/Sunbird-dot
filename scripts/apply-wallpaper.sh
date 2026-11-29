@@ -114,6 +114,13 @@ if [[ "$kind" == video ]]; then
             echo "apply-wallpaper: ffmpeg not found; skipping colours for video" >&2
         fi
     fi
+    # Hyprland's blur (new_optimizations) frosts the background layer, which is
+    # still awww's old picture under the video: show the video's first frame
+    # there so frosted panels (session menu, lock) match the wallpaper.
+    frame="$state_dir/wallpaper-frame.png"
+    if [[ "$preview" != 1 && -s "$frame" ]] && command -v awww >/dev/null; then
+        awww img --transition-type none ${output:+--outputs "$output"} "$frame" >/dev/null 2>&1 || true
+    fi
 else
     command -v awww >/dev/null || die "awww not installed"
     pkill -x mpvpaper 2>/dev/null || true

@@ -1328,9 +1328,18 @@ def github_update_command(user, url=SUNBIRD_GITHUB_URL, branch=SUNBIRD_GITHUB_BR
         'rm -rf "$work/stage/sunbird/.git" "$work/stage/sunbird/iso" '
         '"$work/stage/sunbird/packaging" "$work/stage/sunbird/docs/tasks" '
         '"$work/stage/sunbird/scripts/agent.sh"; '
+        # The wallpaper picker (ryogami) is built from source and needs Go and
+        # other tools the new system does not have: reuse the binaries from the
+        # bundled package so the PKGBUILD does not try to rebuild them.
+        'ryo=/usr/share/sunbird/tools/ryogami; dst="$work/stage/sunbird/tools/ryogami"; '
+        'test -x "$ryo/bin/ryogami"; '
+        'mkdir -p "$dst/bin" "$dst/qml/Ryoku/Ryogami"; '
+        'cp -a "$ryo/bin/." "$dst/bin/"; '
+        'cp -a "$ryo/qml/Ryoku/Ryogami/." "$dst/qml/Ryoku/Ryogami/"; '
+        'cp -a "$work/repo/tools/ryogami/qml/Ryoku/Ryogami/." "$dst/qml/Ryoku/Ryogami/"; '
         'tar -czf "$work/build/sunbird-src.tar.gz" -C "$work/stage" sunbird; '
         'chown -R "$user:" "$work/build"; '
-        'runuser -u "$user" -- bash -c \'cd "$1" && makepkg -f --noconfirm --nodeps\' _ "$work/build" >> "$log" 2>&1; '
+        'timeout --kill-after=10 600 runuser -u "$user" -- bash -c \'cd "$1" && makepkg -f --noconfirm --nodeps\' _ "$work/build" >> "$log" 2>&1; '
         'pkg="$(find "$work/build" -maxdepth 1 -name "sunbird-shell-*.pkg.tar*" ! -name "*-debug-*" | head -n 1)"; '
         'test -n "$pkg"; '
         'echo "Upgrading sunbird-shell package..." >> "$log"; '
