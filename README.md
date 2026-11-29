@@ -1,69 +1,81 @@
-<p align="center">
-  <img src="docs/images/banner.jpg" alt="Sunbird" width="100%">
-</p>
+<div align="center">
 
-<p align="center">
-  <img src="https://img.shields.io/badge/Arch_Linux-1793D1?style=for-the-badge&logo=archlinux&logoColor=white" alt="Arch Linux">
-  <img src="https://img.shields.io/badge/Hyprland-58E1FF?style=for-the-badge&logo=hyprland&logoColor=black" alt="Hyprland">
-  <img src="https://img.shields.io/badge/Quickshell-QML-5b6ee1?style=for-the-badge" alt="Quickshell">
-  <img src="https://img.shields.io/badge/License-GPL--3.0-f2b866?style=for-the-badge" alt="GPL-3.0">
-</p>
+<img src="docs/images/banner.jpg" alt="Sunbird: a Quickshell desktop for Arch Linux + Hyprland" width="100%" />
 
-<p align="center">
-  <b>Sunbird</b> is a complete desktop for Arch Linux, built on Hyprland and Quickshell,<br>
-  styled around the Palestine sunbird (<i>Cinnyris osea</i>). Install it from its own ISO in a few clicks,<br>
-  or on top of an Arch system you already have.
-</p>
+**عصفور الشمس** &middot; *the Palestine sunbird*
 
-<p align="center">
-  <a href="#install">Install</a> ·
-  <a href="#features">Features</a> ·
-  <a href="#key-shortcuts">Shortcuts</a> ·
-  <a href="#credits">Credits</a>
-</p>
+A complete desktop for Arch Linux, built on Hyprland and Quickshell.
+One installer ISO, one shell, colours that follow your wallpaper.
 
----
+[![License: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-f2b866?labelColor=0C132F&style=for-the-badge)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/kopfror/Sunbird-dot?labelColor=0C132F&style=for-the-badge&color=91cef5)](https://github.com/kopfror/Sunbird-dot/commits/main)
+[![Stars](https://img.shields.io/github/stars/kopfror/Sunbird-dot?labelColor=0C132F&style=for-the-badge&color=b9c3e8)](https://github.com/kopfror/Sunbird-dot/stargazers)
+
+[![Arch Linux](https://img.shields.io/badge/Arch_Linux-0C132F?style=for-the-badge&logo=archlinux&logoColor=91cef5)](https://archlinux.org)
+[![Hyprland](https://img.shields.io/badge/Hyprland-0C132F?style=for-the-badge&logo=hyprland&logoColor=91cef5)](https://hypr.land)
+[![Quickshell](https://img.shields.io/badge/Quickshell-0C132F?style=for-the-badge&logo=qt&logoColor=91cef5)](https://quickshell.outfoxxed.me)
+
+<kbd>[Install](#install)</kbd> &middot; <kbd>[Features](#features)</kbd> &middot; <kbd>[Shortcuts](#shortcuts)</kbd> &middot; <kbd>[Hardware](#hardware)</kbd> &middot; <kbd>[Credits](#credits-and-license)</kbd>
+
+</div>
+
+## What it is
+
+Sunbird is a desktop for people who want Hyprland to look good and just work,
+without spending a weekend on config files. The bar, launcher, dashboard,
+notifications, lock screen and settings are one Quickshell shell that shares a
+single look, and that look comes from your wallpaper: change the wallpaper and
+the whole desktop, the terminal and your apps follow.
+
+It is named after and styled around the Palestine sunbird (*Cinnyris osea*),
+a small bird that lives across Palestine. Its wallpapers, colours, boot menu and
+lock screen are made for Sunbird.
+
+Sunbird comes as its own installer ISO, or as a script for an Arch system you
+already have.
 
 ## Features
 
-- **Colours that follow your wallpaper.** Pick a wallpaper and the whole desktop (bar, menus, terminal, apps) takes its colours, or choose one of four Sunbird themes.
-- **Six bar styles.** Sunbird's own L-shaped bar, plus Kairos, QS Bar, Python, Shima and Sumi. Switch any time from Settings.
-- **Everything in one shell.** App launcher, dashboard, quick settings, notification centre, clipboard history, window switcher and workspace overview.
-- **Wallpaper picker** with still and live (animated) wallpapers, per monitor.
-- **Screenshots, OCR and screen recording** in one overlay (`ryoshot`).
-- **Lock and login screen** (`sunbird-dawn`) that match the desktop.
-- **Settings app** for display, bars, colours, keybinds, power, night light and more, with no config files to edit.
-- **Own installer ISO** with a guided setup: disk, Wi-Fi, keyboard, drivers (NVIDIA, AMD, Intel), time zone and account; dual boot with rEFInd.
+- **Colours from your wallpaper.** Material 3 colours are made from the wallpaper and applied everywhere: bar, menus, terminal and GTK apps. Or pick one of four Sunbird themes.
+- **Six bar styles.** Sunbird's own L-shaped bar, plus Kairos, QS Bar, Python, Shima and Sumi. Switch any time in Settings, without restarting.
+- **One shell for everything.** App launcher, dashboard, quick settings, notification centre, clipboard history, window switcher and workspace overview.
+- **Settings app.** Display and monitors, bars, colours, keybinds, power and battery protection, night light and more. No config files to edit.
+- **Live wallpapers.** A wallpaper picker with still and animated wallpapers, a different one on each monitor if you like.
+- **Screenshots, OCR, recording.** One overlay (`ryoshot`) to capture, annotate, copy text from the screen, or record it.
+- **Lock and login screen.** `sunbird-dawn` on both the lock screen and the SDDM login, matching the desktop.
+- **Its own installer.** A guided installer: Wi-Fi, keyboard, disk, drivers (NVIDIA, AMD, Intel), time zone and account. Dual boot through a themed rEFInd menu.
 
-## Screenshots
-
-> Desktop screenshots are coming soon.
-
-### Wallpapers
-
-Sunbird ships with four original wallpapers. *Night* and *Grove* are also live (animated).
+## Wallpapers
 
 <table>
   <tr>
-    <td><img src="docs/images/wall-night.jpg" alt="Night"><p align="center">Night (live)</p></td>
-    <td><img src="docs/images/wall-grove.jpg" alt="Grove"><p align="center">Grove (live)</p></td>
+    <td width="50%"><img src="docs/images/wall-night.jpg" alt="Night: the sunbird drawn as a constellation in a starry sky" width="100%" /><br /><sub><b>Night</b> &middot; live</sub></td>
+    <td width="50%"><img src="docs/images/wall-grove.jpg" alt="Grove: olive trees at sunset with birds flying" width="100%" /><br /><sub><b>Grove</b> &middot; live</sub></td>
   </tr>
   <tr>
-    <td><img src="docs/images/wall-glow.jpg" alt="Glow"><p align="center">Glow</p></td>
-    <td><img src="docs/images/wall-keffiyeh.jpg" alt="Keffiyeh"><p align="center">Keffiyeh</p></td>
+    <td><img src="docs/images/wall-glow.jpg" alt="Glow: a glowing sunbird on a dark blue background" width="100%" /><br /><sub><b>Glow</b> &middot; still (the default)</sub></td>
+    <td><img src="docs/images/wall-keffiyeh.jpg" alt="Keffiyeh: the keffiyeh pattern with the sunbird" width="100%" /><br /><sub><b>Keffiyeh</b> &middot; still</sub></td>
   </tr>
 </table>
 
+<div align="center"><sub>Four original wallpapers ship with Sunbird. Desktop screenshots are coming soon.</sub></div>
+
 ## Install
 
-### Option 1: From the Sunbird ISO
+### From the Sunbird ISO
 
-1. Download the latest `sunbird-*.iso` release (or build it on Arch with `iso/build.sh`, which requires `archiso` and ~10 GB free disk space).
-2. Write the ISO to a USB drive in DD / image mode (`dd`, Rufus DD mode, or BalenaEtcher) and boot it.
-3. The installer opens by itself. Pick your network, keyboard, disk, drivers, time zone and account, then wait for it to finish.
-4. Reboot into SDDM (`sunbird-dawn`) and log in to Hyprland. File-manager icons (Hatter) and the optional liquid-glass plugin (`hyprglass`) finish setting up automatically in the background at first login.
+1. Download the latest ISO from [Releases](https://github.com/kopfror/Sunbird-dot/releases)
+   (or build it yourself on Arch with `iso/build.sh`, which needs `archiso` and about 10 GB free).
+2. Write it to a USB stick in image (DD) mode with `dd`, Rufus (DD mode) or balenaEtcher, and boot from it.
+3. The installer opens by itself. Choose your network, keyboard, disk, drivers, time zone and account,
+   then wait until it says it is done.
+4. Remove the USB stick and restart. Everything is already set up when you log in.
 
-### Option 2: On an existing Arch Linux system
+> [!NOTE]
+> The ISO needs **UEFI** with **Secure Boot turned off**, and about **25 GB** of free space.
+> It can install next to Windows or another Linux on the same disk.
+
+### On an Arch system you already have
 
 ```bash
 git clone https://github.com/kopfror/Sunbird-dot.git ~/Sunbird-dot
@@ -71,17 +83,24 @@ cd ~/Sunbird-dot
 scripts/install.sh
 ```
 
-Flags:
-- `scripts/install.sh --yes` — run every step without prompting
-- `scripts/install.sh --dry-run` — print what would be done without making changes
+Add `--dry-run` to see what it would do without changing anything, or `--yes` to run every step without asking.
 
-The installer installs required pacman & AUR packages, builds the `ryogami` wallpaper picker binaries from pinned Ryoku source (`tools/ryogami/build.sh`), links `~/.config/quickshell/sunbird`, installs default Hyprland and Sunbird configs (backing up your existing `hyprland.lua`), configures GTK/icons/default apps, and optionally builds `hyprglass` and installs an SDDM login theme.
+It installs the packages Sunbird needs (pacman and AUR), builds the `ryogami` wallpaper picker from source,
+links the shell into `~/.config/quickshell/sunbird`, writes the default Hyprland and Sunbird configs,
+and sets up icons, GTK, default apps and the login screen. Then log out and choose **Hyprland**.
 
-Log out and choose **Hyprland** (or run `qs -c sunbird` inside Hyprland).
+> [!WARNING]
+> The script replaces your Hyprland configuration (your old `hyprland.lua` is backed up first).
+> Run it with `--dry-run` first if you already have a setup you care about.
 
-## Key Shortcuts
+## Shortcuts
 
-Defaults from `hypr/sunbird.lua`, `hypr/snapshot/hyprland.lua`, and `hypr/snapshot/sunbird-config/keybinds.lua` (customisable in **Settings > Keybinds**):
+<details>
+<summary>Show all keyboard shortcuts</summary>
+
+<br />
+
+Every shortcut can be changed in **Settings &rsaquo; Keybinds**.
 
 | Shortcut | Action |
 |---|---|
@@ -111,14 +130,34 @@ Defaults from `hypr/sunbird.lua`, `hypr/snapshot/hyprland.lua`, and `hypr/snapsh
 | `Super + R` | Reload Sunbird shell |
 | `Alt + Shift` | Switch keyboard layout (`us` / `ara`) |
 
-## Credits
+</details>
 
-Sunbird builds on several open-source desktop projects — including **Ryoku**, **Caelestia Shell**, **qylock**, **Serpantinum**, **Omarchy**, and **Quickshell Rise**. The Iris bar style is **Based on iNiR by snowarch (https://github.com/snowarch/inir)**.
+The ones to remember: <kbd>Super</kbd> + <kbd>Space</kbd> launcher &middot;
+<kbd>Super</kbd> + <kbd>W</kbd> wallpapers &middot; <kbd>Super</kbd> + <kbd>I</kbd> settings &middot;
+<kbd>Super</kbd> + <kbd>D</kbd> dashboard &middot; <kbd>Super</kbd> + <kbd>Return</kbd> terminal.
 
-See [`CREDITS.md`](CREDITS.md) for the full list of upstream projects, icons, fonts, and license notices, and [`tools/ryogami/SOURCE.md`](tools/ryogami/SOURCE.md) for the corresponding source and build recipe for `ryogami`.
+## Hardware
 
-## License
+|  | Minimum | Recommended |
+|---|---|---|
+| CPU | 64-bit x86_64 | quad-core or better |
+| RAM | 4 GB | 8 GB or more |
+| GPU | any card with working KMS and OpenGL | recent integrated or discrete |
+| Storage | 25 GB free | 64 GB+ SSD |
+| Firmware | UEFI, Secure Boot off | UEFI, Secure Boot off |
 
-Sunbird as a whole is licensed under the **GNU General Public License v3.0** (see [`LICENSE`](LICENSE)).
+The shell is drawn on the GPU, so it wants a real graphics driver. The installer finds your card and offers
+the right driver: NVIDIA (open or proprietary), AMD or Intel.
 
-Ported components retain their compatible upstream licenses where required — notably `modules/bar/styles/python/` (ported from Serpantinum) remains under **GNU AGPL-3.0-or-later**, combined with GPL-3.0 under AGPL-3.0 Section 13. Full details are in [`CREDITS.md`](CREDITS.md).
+## Credits and license
+
+Sunbird stands on the work of many open-source projects. The shell's ideas and parts of its code come from
+[Ryoku](https://github.com/ryoku-dev/ryoku) and the [Caelestia shell](https://github.com/caelestia-dots/shell).
+The bar styles keep their upstreams: QS Bar from Quickshell Rise, Shima from
+[iNiR](https://github.com/snowarch/inir) by snowarch, Python from Serpantinum, and the lock screen from qylock.
+Full attribution, fonts and icons are in [`CREDITS.md`](CREDITS.md), and the source and build recipe for
+`ryogami` is in [`tools/ryogami/SOURCE.md`](tools/ryogami/SOURCE.md).
+
+Sunbird is released under the [GNU GPL v3](LICENSE). The Python bar style
+(`modules/bar/styles/python/`, from Serpantinum) stays under the GNU AGPL v3, as described in
+[`CREDITS.md`](CREDITS.md).
