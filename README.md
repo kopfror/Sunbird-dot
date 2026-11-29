@@ -89,7 +89,7 @@ already have.
 4. Remove the USB stick and restart. Everything is already set up when you log in.
 
 > [!NOTE]
-> The ISO needs **UEFI** with **Secure Boot turned off**, and about **25 GB** of free space.
+> The ISO needs **UEFI** with **Secure Boot turned off**, at least **25 GB** of free space and an internet connection.
 > It can install next to Windows or another Linux on the same disk.
 
 ### On an Arch system you already have
@@ -155,16 +155,25 @@ The ones to remember: <kbd>Super</kbd> + <kbd>Space</kbd> launcher &middot;
 
 ## Hardware
 
-|  | Minimum | Recommended |
-|---|---|---|
-| CPU | 64-bit x86_64 | quad-core or better |
-| RAM | 4 GB | 8 GB or more |
-| GPU | any card with working KMS and OpenGL | recent integrated or discrete |
-| Storage | 25 GB free | 64 GB+ SSD |
-| Firmware | UEFI, Secure Boot off | UEFI, Secure Boot off |
+The ISO is for 64-bit **x86_64** PCs. The installer checks for these and explains what to do if one is missing:
 
-The shell is drawn on the GPU, so it wants a real graphics driver. The installer finds your card and offers
-the right driver: NVIDIA (open or proprietary), AMD or Intel.
+- the PC started in **UEFI** mode (not Legacy/CSM);
+- **Secure Boot turned off** (the rEFInd boot menu is not signed);
+- at least **25 GB** of free disk space;
+- an **internet connection**, by cable or Wi-Fi (the installer downloads the system).
+
+Also needed:
+
+- **A graphics card with a working driver.** The desktop is drawn on the GPU. The installer finds your
+  card and offers the right driver: NVIDIA (open or proprietary), AMD or Intel.
+- **RAM:** a resting Sunbird desktop uses about 1 GB, so 4 GB is the practical minimum and
+  8 GB or more is comfortable with a browser open. The "copy to RAM" boot option of the USB stick
+  needs about 4 GB on its own.
+
+> [!NOTE]
+> Sunbird is young and has been tested on one machine so far: a laptop with an Intel Core i5-12450HX,
+> 16 GB of RAM and an NVIDIA GeForce RTX 3050 (proprietary driver). If it works, or does not work,
+> on your hardware, please [open an issue](https://github.com/kopfror/Sunbird-dot/issues) and say what you have.
 
 ## Credits and license
 
