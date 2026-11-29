@@ -28,6 +28,7 @@ cfg() { # cfg <jq path> <default>
 
 mode="$(cfg .appearance.mode dark)"
 scheme="$(cfg .wallpaper.scheme scheme-tonal-spot)"
+scheme_forced=0
 colors=1
 file=""
 output=""

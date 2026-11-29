@@ -19,6 +19,23 @@ One installer ISO, one shell, colours that follow your wallpaper.
 
 </div>
 
+<img src="docs/images/shots/desktop-night.jpg" alt="A Sunbird desktop with the Night live wallpaper: the sunbird drawn as a constellation, the L-shaped bar in matching blue" width="100%" />
+
+<table>
+  <tr>
+    <td width="33%"><img src="docs/images/shots/launcher.jpg" alt="The app launcher with the clock and most-used apps" width="100%" /><br /><sub><b>Launcher</b> &middot; <kbd>Super</kbd> + <kbd>Space</kbd></sub></td>
+    <td width="33%"><img src="docs/images/shots/dashboard.jpg" alt="The dashboard hanging from the bar: weather, calendar, system usage and media" width="100%" /><br /><sub><b>Dashboard</b> &middot; <kbd>Super</kbd> + <kbd>D</kbd></sub></td>
+    <td width="33%"><img src="docs/images/shots/settings.jpg" alt="The Settings app on the Appearance page with the colour themes" width="100%" /><br /><sub><b>Settings</b> &middot; <kbd>Super</kbd> + <kbd>I</kbd></sub></td>
+  </tr>
+  <tr>
+    <td width="33%"><img src="docs/images/shots/overview.jpg" alt="The workspace overview" width="100%" /><br /><sub><b>Overview</b> &middot; <kbd>Super</kbd> + <kbd>Tab</kbd></sub></td>
+    <td width="33%"><img src="docs/images/shots/desktop-keffiyeh.jpg" alt="The same desktop with the Keffiyeh wallpaper: the bar turns grey and gold" width="100%" /><br /><sub><b>Keffiyeh</b> &middot; the colours follow the wallpaper</sub></td>
+    <td width="33%"><img src="docs/images/shots/settings-keffiyeh.jpg" alt="Settings in the Keffiyeh colours" width="100%" /><br /><sub><b>Same settings</b>, new colours</sub></td>
+  </tr>
+</table>
+
+<div align="center"><sub>Real screenshots. Change the wallpaper and the whole desktop takes its colours.</sub></div>
+
 ## What it is
 
 Sunbird is a desktop for people who want Hyprland to look good and just work,
@@ -58,7 +75,7 @@ already have.
   </tr>
 </table>
 
-<div align="center"><sub>Four original wallpapers ship with Sunbird. Desktop screenshots are coming soon.</sub></div>
+<div align="center"><sub>Four original wallpapers ship with Sunbird.</sub></div>
 
 ## Install
 
