@@ -4,7 +4,7 @@
 
 **English** &middot; [العربية](README.ar.md)
 
-**عصفور الشمس** &middot; *the Palestinian sunbird*
+**عصفور الشمس الفلسطيني** &middot; *the Palestinian sunbird*
 
 A complete desktop for Arch Linux, built on Hyprland and Quickshell.
 One installer ISO, one shell, colours that follow your wallpaper.

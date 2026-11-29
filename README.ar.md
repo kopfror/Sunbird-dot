@@ -10,7 +10,7 @@
 
 <div align="center">
 
-**عصفور الشمس** &middot; *Sunbird*
+**عصفور الشمس الفلسطيني** &middot; *Sunbird*
 
 سطح مكتب متكامل لنظام Arch Linux، مبني على Hyprland و Quickshell.
 مثبّت خاص به، وواجهة واحدة، وألوان تتبع خلفيتك.
