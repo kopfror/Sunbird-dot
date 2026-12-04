@@ -1059,7 +1059,7 @@ ColumnLayout {
                     anchors.fill: parent
                     anchors.margins: 10
                     visible: newTaskPrompt.text === "" && !newTaskPrompt.activeFocus
-                    text: "What should Blue Line do? For example: tell me the weather in Bethlehem, my reminders for today, and one short hadith."
+                    text: "What should Blue Line do? For example: tell me the weather in my city, my reminders for today, and one short hadith."
                     wrapMode: Text.Wrap
                     font.family: "Inter"
                     font.pixelSize: 12
