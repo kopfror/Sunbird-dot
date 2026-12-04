@@ -17,6 +17,8 @@ local M = {}
 M.shell_cmd = "qs -c sunbird"
 
 M.autostart = {
+    -- Several monitors: pointer and focus start on the laptop's own screen
+    "python3 " .. os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/cursor-home.py",
     -- Polkit authentication agent
     "/usr/lib/hyprpolkitagent/hyprpolkitagent",
     -- Clipboard history (text and images). It is wiped when the session ends
@@ -62,6 +64,33 @@ hl.layer_rule({
 hl.layer_rule({
     name  = "sunbird-bar",
     match = { namespace = "^sunbird-bar$" },
+
+    blur         = true,
+    ignore_alpha = 0.5,
+    no_anim      = true,
+})
+
+hl.layer_rule({
+    name  = "sunbird-assistant",
+    match = { namespace = "^sunbird-assistant$" },
+
+    blur         = true,
+    ignore_alpha = 0.5,
+    no_anim      = true,
+})
+
+hl.layer_rule({
+    name  = "sunbird-taskbox",
+    match = { namespace = "^sunbird-taskbox$" },
+
+    blur         = true,
+    ignore_alpha = 0.5,
+    no_anim      = true,
+})
+
+hl.layer_rule({
+    name  = "sunbird-quickactions",
+    match = { namespace = "^sunbird-quickactions$" },
 
     blur         = true,
     ignore_alpha = 0.5,
@@ -135,11 +164,31 @@ hl.bind("SUPER + SHIFT + W", hl.dsp.exec_cmd(wall .. " random"))
 -- ---- settings app (modules/settings) -----------------------------------------
 hl.bind("SUPER + I", hl.dsp.exec_cmd(M.shell_cmd .. " ipc call settings toggle"))
 
+-- ---- AI assistant panel (modules/assistant) ----------------------------------
+hl.bind("SUPER + SHIFT + A", hl.dsp.exec_cmd(M.shell_cmd .. " ipc call assistant toggle"))
+-- Ask Blue Line in a small box beside the pointer (modules/assistant/Companion.qml)
+hl.bind("SUPER + B",         hl.dsp.exec_cmd(M.shell_cmd .. " ipc call companion ask"))
+-- Stop it, clear what it drew, or send it away (like Esc in Roamies)
+hl.bind("SUPER + SHIFT + B", hl.dsp.exec_cmd(M.shell_cmd .. " ipc call companion hide"))
+-- Talk to it: it listens until you stop talking (Arabic or English)
+hl.bind("SUPER + ALT + B",   hl.dsp.exec_cmd(M.shell_cmd .. " ipc call companion talk"))
+hl.bind("SUPER + SHIFT + T", hl.dsp.exec_cmd(M.shell_cmd .. " ipc call quickactions toggle"))
+hl.bind("SUPER + SHIFT + N", hl.dsp.exec_cmd(M.shell_cmd .. " ipc call notes toggle"))
+
 -- Settings opens floating at its implicit size (1100x720), centred, and can be resized by its edges.
 hl.window_rule({
     name   = "sunbird-settings",
     match  = { title = "^Sunbird Settings$" },
     float  = true,
+    center = true,
+})
+
+-- The assistant app Blue Line (assistant.qml) opens as a small floating window.
+hl.window_rule({
+    name   = "sunbird-assistant-app",
+    match  = { title = "^Blue Line$" },
+    float  = true,
+    size   = "480 720",
     center = true,
 })
 

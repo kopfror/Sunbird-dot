@@ -1,5 +1,4 @@
 import QtQuick
-import Quickshell
 import qs.config
 import qs.theme
 import qs.services
@@ -28,6 +27,8 @@ Item {
 
     readonly property bool resting: launcher.resting
     readonly property int count: launcher.results.length
+    readonly property bool askMode: launcher.askMode
+    readonly property bool showAskRow: launcher.showAskRow
 
     // Fixed chrome above the body: padding, search row, hairline, gap.
     readonly property real chromeH: padOuter - 8 + searchHeight + 6 + 1 + bodyGap + padOuter
@@ -38,7 +39,10 @@ Item {
     readonly property int fitRows: Math.max(1, Math.floor((maxHeight - chromeH - restHeaderH) / rowPitch))
     readonly property int shownRows: Math.min(count, launcher.visibleRows, fitRows)
     readonly property real listH: shownRows * rowPitch
-    readonly property real bodyH: (resting ? restHeaderH : 0) + (count > 0 ? listH : emptyText.height)
+    readonly property real emptyH: askMode
+        ? rowPitch
+        : (showAskRow ? (emptyText.height + Tokens.spacing.xs + rowPitch) : emptyText.height)
+    readonly property real bodyH: (resting ? restHeaderH : 0) + (count > 0 ? listH : emptyH)
     // Height at rest; the window anchors the card top off this so the search
     // row does not move while typing.
     readonly property real restingHeight: chromeH + restHeaderH + Math.min(Apps.count, launcher.visibleRows, fitRows) * rowPitch
@@ -136,6 +140,9 @@ Item {
             font.pixelSize: Tokens.font.size.body
             renderType: Text.NativeRendering
             selectByMouse: true
+            horizontalAlignment: (root.launcher.assistantEnabled && root.launcher.queryRtl && field.text.length > 0)
+                ? TextInput.AlignRight
+                : TextInput.AlignLeft
 
             text: root.launcher.query
             onTextEdited: root.launcher.query = text
@@ -178,7 +185,7 @@ Item {
             anchors.right: parent.right
             anchors.rightMargin: root.padOuter
             anchors.verticalCenter: parent.verticalCenter
-            text: root.resting ? "" : `${root.count} / ${Apps.count}`
+            text: (root.resting || root.askMode) ? "" : `${root.count} / ${Apps.count}`
             color: Theme.alpha(Theme.onSurfaceVariant, 0.7)
             font.pixelSize: Tokens.font.size.tiny
             font.features: ({
@@ -213,7 +220,7 @@ Item {
 
     // Section label over the list: "Most used" at rest, "Apps" while searching.
     Item {
-        id: section
+        id: sectionHeader
         anchors.top: root.resting ? greeting.bottom : divider.bottom
         anchors.topMargin: root.resting ? root.bodyGap : 0
         anchors.left: parent.left
@@ -244,7 +251,7 @@ Item {
 
     ListView {
         id: list
-        anchors.top: section.bottom
+        anchors.top: sectionHeader.bottom
         anchors.topMargin: root.resting ? 0 : root.bodyGap
         anchors.left: parent.left
         anchors.right: parent.right
@@ -281,13 +288,30 @@ Item {
 
     StyledText {
         id: emptyText
-        visible: root.count === 0
-        anchors.top: section.bottom
+        visible: root.count === 0 && !root.askMode
+        anchors.top: sectionHeader.bottom
         anchors.topMargin: root.bodyGap
         anchors.horizontalCenter: parent.horizontalCenter
         height: 40
         text: "No matching apps"
         color: Theme.alpha(Theme.onSurfaceVariant, 0.75)
         font.pixelSize: Tokens.font.size.small
+    }
+
+    AskRow {
+        id: askRow
+        visible: root.showAskRow
+        anchors.top: root.askMode ? sectionHeader.bottom : emptyText.bottom
+        anchors.topMargin: root.askMode ? root.bodyGap : Tokens.spacing.xs
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.leftMargin: root.padOuter - root.padRow
+        anchors.rightMargin: root.padOuter - root.padRow
+        height: root.rowHeight
+        question: root.launcher.askQuestion
+        rtl: root.launcher.queryRtl
+        selected: true
+        padRow: root.padRow
+        onClicked: root.launcher.askBlueLine()
     }
 }

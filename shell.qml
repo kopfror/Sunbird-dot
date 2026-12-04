@@ -21,6 +21,9 @@ import qs.modules.session
 import qs.modules.switcher
 import qs.modules.overview
 import qs.modules.dashboard
+import qs.modules.assistant
+import qs.modules.quickactions
+import qs.modules.notes
 
 // Sunbird entry point: starts the service layer and instantiates the visible
 // modules under modules/.
@@ -59,6 +62,14 @@ ShellRoot {
 
     // Clipboard history (Super+V).
     Clipboard {}
+
+    // Built-in AI assistant panel (Super+Shift+A; IPC target "assistant").
+    AssistantPanel {}
+    Tasks {}
+    // Blue Line on the screen: the character by the pointer (Roamies' front end).
+    Companion {}
+    QuickActions {}
+    NotesPanel {}
 
     // Screen recording controls (shown while ryoshot records).
     RecordingControls {}

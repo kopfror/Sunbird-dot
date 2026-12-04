@@ -1,0 +1,11 @@
+[Desktop Entry]
+Type=Application
+Name=Blue Line
+GenericName=AI Assistant
+Comment=Blue Line, Sunbird's AI assistant: chat on your computer or online
+Exec=sh -c "exec qs -p \\"\\$HOME/.config/quickshell/sunbird/assistant.qml\\""
+Icon=internet-chat
+Terminal=false
+Categories=Utility;
+Keywords=ai;chat;assistant;blue;line;ollama;claude;sunbird;
+StartupNotify=false

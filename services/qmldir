@@ -14,3 +14,4 @@ singleton SystemStats 1.0 SystemStats.qml
 SystemStatsRef 1.0 SystemStatsRef.qml
 singleton Weather 1.0 Weather.qml
 singleton Recording 1.0 Recording.qml
+singleton Assistant 1.0 Assistant.qml

@@ -30,6 +30,9 @@ Singleton {
     readonly property alias power: adapter.power
     readonly property alias lock: adapter.lock
     readonly property alias display: adapter.display
+    readonly property alias assistant: adapter.assistant
+    readonly property alias notes: adapter.notes
+    readonly property alias documents: adapter.documents
 
     // True once config.json was read successfully at least once.
     readonly property bool fileExists: file.loaded && !root._missing
@@ -265,6 +268,105 @@ Singleton {
                 property string powerKeyAction: "menu"
                 // percent; 0 turns the warning off
                 property int lowBattery: 15
+            }
+
+            // AI assistant panel. API keys are NOT stored here (scripts/assistant.py
+            // keeps them in ~/.local/share/sunbird/keys, mode 600).
+            property JsonObject assistant: JsonObject {
+                property bool enabled: false
+                // "ollama" (this computer) | "openai" (any OpenAI-compatible API) | "anthropic"
+                property string provider: "ollama"
+                property string ollamaUrl: "http://localhost:11434"
+                property string ollamaModel: ""
+                property string openaiUrl: "https://api.openai.com/v1"
+                property string openaiModel: ""
+                property string anthropicModel: "claude-opus-5-5"
+                // provider "claude": the Claude app subscription (sonnet | opus | haiku)
+                property string claudeModel: "sonnet"
+                // let the assistant act on the computer (open apps, change settings,
+                // run commands); changes always wait for the user's OK in the chat
+                property bool tools: true
+                // Ollama only: how much text the model reads at once (tokens). The
+                // tools alone take ~3000; Ollama's own default (4096) cuts chats short.
+                property int contextSize: 24576
+                // Ollama only: minutes the model stays loaded on the GPU after an
+                // answer (loading takes ~20 s); 0 = unload right away.
+                property int keepLoadedMin: 30
+                // "black box": a private record of every request (what was asked, each
+                // step and tool, the result) in ~/.local/share/sunbird/assistant/blackbox,
+                // for the assistant to learn from later. Secrets are masked.
+                property bool blackbox: true
+                property int blackboxDays: 30          // 0 = never delete
+                // "/learn" reviews the black box with this model (the strongest you
+                // have; e.g. provider "anthropic", model "claude-opus-5-5"); "" = chat model
+                property string learnProvider: ""
+                property string learnModel: ""
+                // tools the user set to "always allow" (no question each time); commands,
+                // file writes/edits/moves/trash never qualify (assistant_tools NEVER_ALWAYS)
+                property var alwaysAllow: []
+                // Team: other models Blue Line can hand a task to (Settings > Blue Line > Team):
+                // [{provider, model, strengths}]
+                property var team: []
+                // Tool servers (MCP), Settings > Blue Line > Tool servers:
+                // [{name, command | url, env {}, headers {}, enabled, trust "ask"|"auto"}]
+                property var mcp: []
+                // Backup models when the chosen one fails before answering: [{provider, model}]
+                property var backup: []
+                // Settings "How much it can read at once": Auto (find the biggest size that fits
+                // the graphics card, saved in contextSize) or a size the user chose.
+                property bool contextAuto: true
+                // Light mode: a small model gets only the tools a request needs, a short
+                // prompt and history (scripts/assistant_lite.py): "auto" | "on" | "off"
+                property string lite: "auto"
+                // Blue Line on the screen (modules/assistant/Companion.qml): "always" | "off";
+                // its size "default" | "small" | "cursor"; its little sounds
+                property string companion: "always"
+                property string companionSize: "default"
+                property bool companionSound: true
+                // Blue Line's voice (scripts/blueline-voxtral.py, Voxtral-4B-TTS; needs blueline-voice-setup.sh):
+                // speak answers out loud, and the voice for English and for Arabic
+                property bool companionVoice: false
+                property string voiceEn: "neutral_female"
+                property string voiceAr: "ar_male"
+                // "high": the voice's brain compressed only to int8 (~4.3 GB); "standard": int4 (~2.9 GB)
+                property string voiceQuality: "high"
+                // who speaks: "voicestudio" (the user's own VoiceStudio app, scripts/blueline-voicestudio.py) or "voxtral"
+                property string voiceEngine: "voicestudio"
+                property string voiceStudioVoice: ""   // a voice made in VoiceStudio ("" = the first one there)
+                property string voiceStudioUrl: "http://127.0.0.1:3900"
+                property string claudeAccount: ""      // which Claude subscription (assistant_claude.py ACCOUNTS); "" = the usual sign-in
+                // the most the voice may use on the graphics card (GB, as nvidia-smi shows it); the user chose 4.9
+                property real voiceMemory: 4.9
+                // say "Blue Line" to make it listen (scripts/blueline-wake.py; needs blueline-hearing-setup.sh)
+                // offer help (a notification) when an app crashes or a service fails
+                property bool watch: true
+                // say "Blue Line" to start talking (microphone listener; off by default)
+                property bool wakeWord: false
+                // speak Blue Line's answers out loud (English; Arabic stays text)
+                property bool speakReplies: false
+                // Good morning: the first time the computer is used each morning, Blue Line opens,
+                // says good morning and does what morningPrompt asks (off until the user turns it on)
+                property bool morningBrief: false
+                property string morningPrompt: ""
+                property string morningDone: ""        // the date it last ran (YYYY-MM-DD)
+                // Scheduled tasks (Settings > Blue Line > Tasks, or by asking Blue Line):
+                // [{id, prompt, when: "morning" | "daily" | "once", time: "HH:MM", date: "YYYY-MM-DD",
+                //   enabled, lastRun, lastAsked, done}]. morningBrief/morningPrompt are moved here.
+                property var tasks: []
+                // extra instructions added to the built-in system prompt
+                property string extraPrompt: ""
+            }
+
+            // Notes vault (Obsidian-compatible Markdown with [[links]]), used by the
+            // assistant's notes tools and the graph view (Super+Shift+N).
+            property JsonObject notes: JsonObject {
+                property string vaultDir: "~/Notes"
+            }
+
+            // Folders the assistant can search to answer from your documents and
+            // lectures (PDF, Word, PowerPoint, OpenDocument, text).
+            property JsonObject documents: JsonObject {
+                property var folders: ["~/Documents"]
             }
 
             property JsonObject services: JsonObject {
