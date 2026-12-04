@@ -29,9 +29,6 @@ CUSTOM = os.path.join(HOME, ".config/sunbird/keybinds-custom.json")
 RULES = [
     (r"launcher toggle", "Apps", "App launcher"),
     (r"settings toggle", "Apps", "Settings"),
-    (r"assistant toggle", "Apps", "Blue Line (assistant)"),
-    (r"quickactions toggle", "Apps", "Quick actions on text"),
-    (r"notes toggle", "Apps", "Notes graph"),
     (r"pkill -x qs|reload-shell\.sh", "Session", "Reload the shell"),
     (r'wallpaper\.sh" \.\. " ui"', "Apps", "Wallpaper center"),
     (r'wallpaper\.sh" \.\. " random"', "Apps", "Random wallpaper"),

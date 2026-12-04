@@ -1,5 +1,0 @@
-module qs.modules.notes
-NotesPanel 1.0 NotesPanel.qml
-NotesWindow 1.0 NotesWindow.qml
-NotesGraphView 1.0 NotesGraphView.qml
-NotePreviewCard 1.0 NotePreviewCard.qml

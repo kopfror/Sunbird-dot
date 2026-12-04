@@ -145,7 +145,7 @@ Scope {
         screenName = Hypr.focusedMonitor?.name ?? (Quickshell.screens[0]?.name ?? "");
         const pages = [
             "Display", "Appearance", "Wallpaper", "Windows",
-            "Bars", "Dock", "Dashboard", "Launcher", "Assistant", "Notifications", "Lock",
+            "Bars", "Dock", "Dashboard", "Launcher", "Notifications", "Lock",
             "Network", "Bluetooth", "Audio", "Input", "Keybinds",
             "Power", "Apps", "DateTime", "About", "Profile"
         ];
@@ -306,7 +306,6 @@ Scope {
                         { name: "Dock", icon: "dock", page: "Dock" },
                         { name: "Dashboard", icon: "dashboard", page: "Dashboard" },
                         { name: "Launcher", icon: "apps", page: "Launcher" },
-                        { name: "Blue Line", icon: "auto_awesome", page: "Assistant" },
                         { name: "Notifications", icon: "notifications", page: "Notifications" },
                         { name: "Lock & idle", icon: "lock", page: "Lock" }
                     ]

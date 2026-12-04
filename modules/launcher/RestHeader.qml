@@ -51,8 +51,8 @@ Rectangle {
     Column {
         anchors.left: Config.launcher.showClock ? rule.right : parent.left
         anchors.leftMargin: Config.launcher.showClock ? 16 : 18
-        anchors.right: assistantHint.visible ? assistantHint.left : parent.right
-        anchors.rightMargin: assistantHint.visible ? 12 : 18
+        anchors.right: parent.right
+        anchors.rightMargin: 18
         anchors.verticalCenter: parent.verticalCenter
         spacing: 2
 
@@ -70,16 +70,5 @@ Rectangle {
             color: Theme.alpha(Theme.onSurfaceVariant, 0.8)
             font.pixelSize: Tokens.font.size.small
         }
-    }
-
-    StyledText {
-        id: assistantHint
-        visible: Config.assistant.enabled && (!Config.launcher.showClock || root.width >= 480)
-        anchors.right: parent.right
-        anchors.rightMargin: 16
-        anchors.verticalCenter: parent.verticalCenter
-        text: "Type ? to ask Blue Line"
-        color: Theme.alpha(Theme.onSurfaceVariant, 0.65)
-        font.pixelSize: Tokens.font.size.tiny
     }
 }

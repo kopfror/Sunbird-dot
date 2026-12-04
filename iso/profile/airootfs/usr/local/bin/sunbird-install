@@ -1127,31 +1127,6 @@ def run(scr):
                 continue
             st["driver"] = opts[r][2]
             ui.values["drivers"] = DRIVERS[st["driver"]][0]
-            if st.get("mode") != "arch":
-                strong = ai_recommended(st["driver"])
-                ai_opts = [("Yes, on this computer" + (" (recommended)" if strong else ""),
-                            f"Installs {AI_ENGINE[st['driver']]}. Its model ({ai_model(st['driver'])}, "
-                            "several GB) downloads by itself after the first login. Private: nothing "
-                            "you ask leaves this computer."),
-                           ("Not now" + ("" if strong else " (recommended)"),
-                            "You can turn it on later in Settings > Assistant (also with an online "
-                            "service such as Claude or OpenAI).")]
-                if not strong:
-                    ai_opts.reverse()
-                a = ui.menu("AI assistant",
-                            ["Sunbird has a built-in assistant (Super+Shift+A): ask anything in Arabic "
-                             "or English, show it a picture or your screen, and let it do things on the "
-                             "computer (it asks before changing anything).",
-                             "" if strong else "This computer has no strong graphics card or little "
-                             "memory, so answers would be slow."],
-                            ai_opts, 4,
-                            start=0 if st.get("ai") is None else
-                            next(k for k, o in enumerate(ai_opts) if o[0].startswith("Yes") == st["ai"]))
-                if a == -1:
-                    continue                     # back to the driver choice
-                st["ai"] = ai_opts[a][0].startswith("Yes")
-                if st["ai"]:
-                    ui.values["drivers"] += " + AI"
             step = 5
 
         elif step == 5:
@@ -1225,8 +1200,6 @@ def run(scr):
                         [f"Disk:       {target}",
                          f"Keyboard:   {dict(kbs).get(st['kb'], st['kb'])}",
                          f"Drivers:    {DRIVERS[st['driver']][0]}",
-                         *([f"Assistant:  {'yes, ' + ai_model(st['driver']) if st.get('ai') else 'not now'}"]
-                           if st.get("mode") != "arch" else []),
                          *([f"Wallpaper:  {'Sunbird night sky (animated)' if st.get('wall') == 'live' else 'Sunbird glow (still)'}"]
                            if st.get("mode") != "arch" else []),
                          f"Time zone:  {st['tz']}",
@@ -1268,28 +1241,6 @@ DRIVERS = {   # key: (short name, packages)
     "amd+intel": ("AMD+Intel", ["vulkan-radeon", "libva-mesa-driver", "vulkan-intel", "intel-media-driver"]),
     "basic": ("basic", []),
 }
-# The assistant's local engine (Ollama) for each driver choice, and its model.
-AI_ENGINE = {"nvidia-open": "ollama-cuda", "nouveau": "ollama-vulkan", "amd": "ollama-vulkan",
-             "intel": "ollama-vulkan", "amd+intel": "ollama-vulkan", "basic": "ollama"}
-
-
-def mem_gb():
-    try:
-        with open("/proc/meminfo") as f:
-            return int(f.readline().split()[1]) // (1024 * 1024)
-    except (OSError, ValueError, IndexError):
-        return 0
-
-
-def ai_recommended(driver):
-    """A real graphics card and enough memory: the assistant answers quickly."""
-    return driver in ("nvidia-open", "amd", "amd+intel") and mem_gb() >= 12
-
-
-def ai_model(driver):
-    return "gemma4:e4b" if ai_recommended(driver) else "gemma4:e2b"
-
-
 OLD_NVIDIA = re.compile(r"\b(GP|GM|GK|GF)\d{3}|\bG\d{2}\b|\bNV\d")      # before Turing: no open driver
 
 
@@ -2117,9 +2068,6 @@ def main():
         cfg["custom_commands"] = []
         cfg.pop("audio_config", None)
     cfg["packages"] = sorted(set(cfg["packages"] + gpu_packages(st["driver"])))
-    if st.get("ai") and st.get("mode") != "arch":     # AI assistant on this computer
-        cfg["packages"] = sorted(set(cfg["packages"] + [AI_ENGINE[st["driver"]]]))
-        cfg.setdefault("services", []).append("ollama")
     if st["area"]:
         # Make sure the backup GPT header sits at the very end of the disk (a disk
         # partitioned in another enclosure can have it earlier; only that header
@@ -2146,15 +2094,6 @@ def main():
         if st.get("wall") == "live":
             cfg["custom_commands"].insert(2, "sed -i 's|~/Wallpapers/sunbird-glow.png|~/livewalls/sunbird-night.mp4|' "
                                           f"/home/{st['user']}/.config/sunbird/config.json")
-    if st.get("ai") and st.get("mode") != "arch":
-        # Turn the assistant on for the new user; the model downloads at the
-        # first login (sunbird-firstrun -> scripts/assistant-setup.sh pull).
-        conf = f"/home/{st['user']}/.config/sunbird/config.json"
-        cfg.setdefault("custom_commands", []).append(
-            f"c={conf}; [ -s $c ] || echo '{{}}' > $c; "
-            f"jq --arg m {ai_model(st['driver'])} '.assistant = ((.assistant // {{}}) + "
-            f"{{enabled: true, provider: \"ollama\", ollamaModel: $m}})' $c > $c.new "
-            f"&& mv $c.new $c && chown {st['user']}: $c || true")
     # archinstall copies the ISO's pacman.conf into the new system; its [sunbird]
     # repo (file:///opt/sunbird-repo) only exists on the stick, and pacman -Syu
     # would fail on it. Drop that block (and its comment) in the new system.

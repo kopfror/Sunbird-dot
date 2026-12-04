@@ -13,7 +13,6 @@ Singleton {
     property bool paused: false
     property bool withAudio: false
     property string file: ""
-    property string region: ""          // what is recorded, "x,y wxh" in screen points (corners drawn around it)
     property real startedAt: 0
     property int elapsed: 0
 
@@ -42,7 +41,6 @@ Singleton {
 
     // Called when the external recorder (wf-recorder) stops or reports stopped.
     function markStopped(filePath: string): void {
-        region = "";
         if (filePath && filePath.length > 0)
             file = filePath;
         paused = false;

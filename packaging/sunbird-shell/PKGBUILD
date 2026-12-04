@@ -7,7 +7,7 @@ pkgdesc="Sunbird: a Quickshell desktop shell for Hyprland"
 arch=('x86_64')
 url="https://github.com/kopfror/Sunbird-dot"
 license=('GPL-3.0-or-later')
-depends=(hyprland quickshell qt6-5compat qt6-declarative qt6-multimedia matugen awww kitty python sddm xorg-xrandr xdotool)
+depends=(hyprland quickshell qt6-5compat qt6-declarative qt6-multimedia matugen awww kitty python sddm)
 makedepends=(go cmake ninja wayland wayland-protocols ffmpeg qt6-shadertools vulkan-headers)
 source=("sunbird-src.tar.gz" "sunbird-firstrun")
 sha256sums=('SKIP' 'SKIP')
@@ -58,21 +58,12 @@ package() {
     cp -a --no-preserve=ownership "$share/lockscreen/qylock-upstream/themes/sunbird-dawn" "$pkgdir/usr/share/sddm/themes/sunbird-dawn"
     install -d "$pkgdir/etc/sddm.conf.d"
     printf '[Theme]\nCurrent=sunbird-dawn\n' > "$pkgdir/etc/sddm.conf.d/10-sunbird-theme.conf"
-    # several monitors: password box and mouse pointer on the laptop's own screen
-    install -Dm755 "$share/extras/sddm/sunbird-xsetup.sh" "$pkgdir/usr/share/sunbird/sddm-xsetup.sh"
-    install -Dm644 "$share/extras/sddm/20-sunbird-screens.conf" "$pkgdir/etc/sddm.conf.d/20-sunbird-screens.conf"
 
     install -Dm755 "$srcdir/sunbird-firstrun" "$pkgdir/usr/bin/sunbird-firstrun"
     install -Dm644 "$share/hypr/snapshot/sunbird-clipboard-wipe.service" \
         "$pkgdir/usr/lib/systemd/user/sunbird-clipboard-wipe.service"
-    install -Dm644 "$share/extras/assistant/sunbird-assistant-watch.service" \
-        "$pkgdir/usr/lib/systemd/user/sunbird-assistant-watch.service"
     install -Dm644 "$share/extras/udev/90-sunbird-battery.rules" \
         "$pkgdir/usr/lib/udev/rules.d/90-sunbird-battery.rules"
     install -Dm644 "$share/hypr/snapshot/10-sunbird-stop-timeout.conf" \
         "$pkgdir/etc/systemd/user.conf.d/10-sunbird-stop-timeout.conf"
-    install -Dm644 "$share/extras/systemd/sunbird-online-any.conf" \
-        "$pkgdir/usr/lib/systemd/system/NetworkManager-wait-online.service.d/sunbird-online-any.conf"
-    # ollama without waiting for network-online (it runs models from this computer)
-    install -Dm644 "$share/extras/systemd/ollama.service" "$pkgdir/etc/systemd/system/ollama.service"
 }

@@ -18,16 +18,8 @@ setup_marker="$state_dir/install-setup-done"
 lock_file="$state_dir/firstrun.lock"
 log_file="$state_dir/firstrun.log"
 
-mkdir -p "$state_dir" "$data_dir"
-
-# AI assistant: download its model if it was turned on and the model is still
-# missing. Checked at every login (quick when there is nothing to do), so a
-# download that failed or was cut off tries again by itself.
-if [[ "${1:-}" != "--foreground" && -x "$share_dir/scripts/assistant-setup.sh" ]]; then
-    setsid -f "$share_dir/scripts/assistant-setup.sh" pull >>"$state_dir/assistant-pull.log" 2>&1 </dev/null
-fi
-
 [[ -e "$marker" ]] && exit 0
+mkdir -p "$state_dir" "$data_dir"
 
 if [[ "${1:-}" != "--foreground" ]]; then
     nohup "$0" --foreground </dev/null >>"$log_file" 2>&1 &

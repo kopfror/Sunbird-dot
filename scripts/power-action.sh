@@ -9,12 +9,6 @@ case "${1:-}" in
         exec systemd-inhibit --what=handle-lid-switch:handle-power-key --who=Sunbird \
             --why="Sunbird handles the lid and power button (Settings > Power)" --mode=block sleep infinity ;;
     lid)
-        # Only for a lid that is closed now, and not just after waking up: after a resume the lid event came again
-        # and put it back to sleep 9 s later, and that second, quick sleep never woke up (the screen stayed black).
-        state=$(awk '{print $2}' /proc/acpi/button/lid/*/state 2>/dev/null | head -1)
-        [ "$state" = open ] && exit 0
-        woke=$(journalctl -k -b -g 'PM: suspend exit' -n 1 -o short-unix --no-pager -q 2>/dev/null | tail -1 | cut -d. -f1)
-        [ -n "$woke" ] && [ $(( $(date +%s) - woke )) -lt 20 ] && exit 0
         case "$(cfg lidAction suspend)" in
             suspend)    systemctl suspend ;;
             hibernate)  systemctl hibernate ;;

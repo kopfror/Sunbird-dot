@@ -28,43 +28,12 @@ Scope {
     // Rows visible before the list scrolls.
     readonly property int visibleRows: Math.max(1, Config.launcher.maxResults)
 
-    readonly property bool assistantEnabled: Config.assistant.enabled
-    readonly property string trimmedQuery: query.trim()
-    readonly property bool askMode: assistantEnabled && (trimmedQuery.startsWith("?") || trimmedQuery.startsWith("\u061f"))
-    readonly property string askQuestion: askMode ? trimmedQuery.slice(1).trim() : trimmedQuery
-    readonly property bool queryRtl: isRtl(askQuestion.length > 0 ? askQuestion : trimmedQuery)
-
     // Every match, best first (the list scrolls past `visibleRows`). With an
     // empty query this is all apps ordered by launch count. Only evaluated
-    // while open (and outside ?-ask mode), so a closed launcher costs nothing.
-    readonly property var results: (open && !askMode) ? Apps.search(query, 0) : []
-    readonly property bool noMatchAsk: open && assistantEnabled && !askMode && results.length === 0 && trimmedQuery.length >= 3
-    readonly property bool showAskRow: askMode || noMatchAsk
+    // while open, so a closed launcher costs nothing.
+    readonly property var results: open ? Apps.search(query, 0) : []
     readonly property var selected: results[selectedIndex] ?? null
-    readonly property bool resting: trimmedQuery.length === 0
-
-    // Unicode BiDi first-strong heuristic (matches assistant markdown.js).
-    function isRtl(text: string): bool {
-        if (!text)
-            return false;
-        for (let i = 0; i < text.length; i++) {
-            const c = text.charCodeAt(i);
-            if ((c >= 0x0590 && c <= 0x08FF)
-                    || (c >= 0xFB1D && c <= 0xFDFF)
-                    || (c >= 0xFE70 && c <= 0xFEFF)
-                    || c === 0x200F || c === 0x2067)
-                return true;
-            if ((c >= 0x0041 && c <= 0x005A)
-                    || (c >= 0x0061 && c <= 0x007A)
-                    || (c >= 0x00C0 && c <= 0x00D6)
-                    || (c >= 0x00D8 && c <= 0x00F6)
-                    || (c >= 0x00F8 && c <= 0x02B8)
-                    || (c >= 0x0370 && c <= 0x058F)
-                    || c === 0x200E || c === 0x2066)
-                return false;
-        }
-        return false;
-    }
+    readonly property bool resting: query.trim().length === 0
 
     function show(): void {
         if (open)
@@ -92,21 +61,8 @@ Scope {
         selectedIndex = Math.max(0, Math.min(results.length - 1, selectedIndex + delta));
     }
 
-    // Closes the launcher and sends the current question to Blue Line.
-    function askBlueLine(): void {
-        if (!showAskRow)
-            return;
-        const q = askQuestion;
-        hide();
-        Quickshell.execDetached(["qs", "-c", "sunbird", "ipc", "call", "assistant", "ask", q]);
-    }
-
     // Launches the entry at `index` (default: the selection) and closes.
     function activate(index: int): void {
-        if (showAskRow) {
-            askBlueLine();
-            return;
-        }
         const app = results[index];
         if (!app)
             return;
@@ -160,9 +116,6 @@ Scope {
                 monitor: root.open ? root.monitor : null,
                 query: root.query,
                 resultCount: root.results.length,
-                askMode: root.askMode,
-                showAskRow: root.showAskRow,
-                askQuestion: root.showAskRow ? root.askQuestion : "",
                 selectedIndex: root.open ? root.selectedIndex : -1,
                 selectedId: root.selected?.id ?? null,
                 top: root.results.slice(0, 5).map(a => a.id)

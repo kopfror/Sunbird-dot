@@ -17,22 +17,6 @@ Rectangle {
     color: "#0b1026"
 
     property bool isQuickshell: typeof sddm === "undefined" || sddm.hostName === undefined
-    // Login screen with several monitors: the password box goes on the laptop's own
-    // panel (eDP/LVDS/DSI) when there is one, else on SDDM's primary screen; the
-    // others show only the picture. (The lock screen picks its screen in lock_shell.qml.)
-    readonly property bool isMainScreen: {
-        if (root.isQuickshell)
-            return true;
-        const internal = /^(eDP|LVDS|DSI)/i;
-        const all = Qt.application.screens || [];
-        let hasInternal = false;
-        for (let i = 0; i < all.length; i++)
-            if (internal.test(all[i].name || ""))
-                hasInternal = true;
-        if (hasInternal)
-            return internal.test(Screen.name || "");
-        return typeof primaryScreen === "undefined" ? true : primaryScreen;
-    }
     property int sessionIndex: (typeof sessionModel !== "undefined" && sessionModel.lastIndex >= 0) ? sessionModel.lastIndex : 0
     property int userIndex: (typeof userModel !== "undefined" && userModel.lastIndex >= 0) ? userModel.lastIndex : 0
 
@@ -350,7 +334,6 @@ Rectangle {
         anchors.bottomMargin: root.height * 0.15
         width: 360 * root.s
         height: card.height
-        visible: root.isMainScreen
         opacity: root.ui
         transform: Translate { y: (1 - root.ui) * 30 * root.s }
 
@@ -414,7 +397,7 @@ Rectangle {
                     font.letterSpacing: 3 * root.s
                     echoMode: TextInput.Password
                     passwordCharacter: "•"
-                    focus: root.isMainScreen
+                    focus: true
                     clip: true
                     selectionColor: root.accent
                     onTextEdited: err.text = ""
@@ -464,7 +447,7 @@ Rectangle {
         anchors.top: parent.top
         anchors.left: parent.left
         anchors.margins: 32 * root.s
-        visible: !root.isQuickshell && root.isMainScreen
+        visible: !root.isQuickshell
         opacity: root.ui * (sm.containsMouse ? 1 : 0.6)
         text: sessionHelper.currentItem && sessionHelper.currentItem.sName ? sessionHelper.currentItem.sName : "Session"
         color: root.ink
@@ -478,7 +461,6 @@ Rectangle {
         anchors.right: parent.right
         anchors.margins: 32 * root.s
         spacing: 22 * root.s
-        visible: root.isMainScreen
         opacity: root.ui
         Repeater {
             model: [{ l: "Restart", a: 0 }, { l: "Shut down", a: 1 }]

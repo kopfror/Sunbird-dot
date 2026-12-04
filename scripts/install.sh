@@ -194,8 +194,6 @@ run gsettings set org.gnome.desktop.interface font-name "Rubik 11"
 run gsettings set org.gtk.gtk4.Settings.FileChooser sort-directories-first true
 run mkdir -p "$data_home/nautilus-python/extensions"
 link "$repo/extras/nautilus/sunbird-actions.py" "$data_home/nautilus-python/extensions/sunbird-actions.py"
-run mkdir -p "$data_home/applications"
-link "$repo/extras/assistant/sunbird-assistant.desktop" "$data_home/applications/sunbird-assistant.desktop"   # AI assistant app (off until enabled in Settings)
 if ((FIRST)); then
     info "Hatter icons: will download in the background at first login (using Papirus for now)"
 elif [[ ! -d "$data_home/sunbird/Hatter" ]] && ask "Download the Hatter file-manager icons (about 430 MB, GPL-3)?"; then
@@ -233,8 +231,6 @@ run mkdir -p "$config_home/systemd/user"
 link "$repo/hypr/snapshot/sunbird-clipboard-wipe.service" "$config_home/systemd/user/sunbird-clipboard-wipe.service"
 run systemctl --user daemon-reload || true      # (no user session while the ISO installs)
 run systemctl --user enable sunbird-clipboard-wipe.service || true
-link "$repo/extras/assistant/sunbird-assistant-watch.service" "$config_home/systemd/user/sunbird-assistant-watch.service"
-run systemctl --user enable sunbird-assistant-watch.service || true   # offers help when an app crashes (only if the assistant is on)
 if ((FIRST)); then
     info "system services: set up by the Sunbird ISO"
 elif ask "Shorter shutdown wait for stuck apps (10 s, needs sudo)?"; then
@@ -247,13 +243,6 @@ if ((!FIRST)) && [[ ! -e /usr/lib/udev/rules.d/90-sunbird-battery.rules && ! -e 
     run sudo install -Dm644 "$repo/extras/udev/90-sunbird-battery.rules" /etc/udev/rules.d/90-sunbird-battery.rules
     run sudo udevadm trigger --subsystem-match=power_supply || true
 fi
-if ((!FIRST)) && [[ ! -e /usr/lib/systemd/system/NetworkManager-wait-online.service.d/sunbird-online-any.conf \
-                    && ! -e /etc/systemd/system/NetworkManager-wait-online.service.d/sunbird-online-any.conf ]] \
-   && ask "Faster start-up: count the network as ready as soon as one connection works (needs sudo)?"; then
-    run sudo install -Dm644 "$repo/extras/systemd/sunbird-online-any.conf" \
-        /etc/systemd/system/NetworkManager-wait-online.service.d/sunbird-online-any.conf
-    run sudo systemctl daemon-reload
-fi
 if ((!FIRST)); then
     run sudo systemctl enable NetworkManager bluetooth || true
     # NVIDIA: save the card's memory before sleep and bring it back after, or waking up can leave a black screen.
@@ -264,9 +253,6 @@ if ((!FIRST)); then
     fi
     if ask "Use SDDM as the login screen?"; then
         run sudo systemctl enable sddm || true
-        run sudo pacman -S --needed xorg-xrandr xdotool
-        run sudo install -Dm755 "$repo/extras/sddm/sunbird-xsetup.sh" /usr/share/sunbird/sddm-xsetup.sh
-        run sudo install -Dm644 "$repo/extras/sddm/20-sunbird-screens.conf" /etc/sddm.conf.d/20-sunbird-screens.conf
     fi
 fi
 
@@ -276,29 +262,6 @@ if ((FIRST)); then
     info "glass effect (hyprglass): will build in the background at first login"
 elif ask "Glass effect for windows (hyprglass; built now, rebuilt by itself after Hyprland updates)?"; then
     run "$repo/scripts/hyprglass.sh" build || info "build failed - it is retried at the next login"
-fi
-if ((FIRST)); then
-    info "AI assistant: chosen in the Sunbird installer (model downloads at first login)"
-else
-    ai_pkg="$("$repo/scripts/assistant-setup.sh" package)"
-    ai_model="$("$repo/scripts/assistant-setup.sh" model)"
-    if command -v ollama >/dev/null; then
-        info "ok      AI assistant engine (ollama) already installed"
-        if ! cmp -s "$repo/extras/systemd/ollama.service" /etc/systemd/system/ollama.service \
-           && ask "Let the computer start without waiting for the internet (the AI engine waits for it now; needs sudo)?"; then
-            run sudo install -Dm644 "$repo/extras/systemd/ollama.service" /etc/systemd/system/ollama.service
-            run sudo systemctl daemon-reload
-        fi
-    elif ask "AI assistant that runs on this computer (Super+Shift+A; installs $ai_pkg, then downloads $ai_model, several GB, in the background)?"; then
-        run sudo pacman -S --needed "$ai_pkg"
-        # Sunbird's copy: same service, but it never holds the boot waiting for the internet
-        run sudo install -Dm644 "$repo/extras/systemd/ollama.service" /etc/systemd/system/ollama.service
-        run sudo systemctl daemon-reload
-        run sudo systemctl enable --now ollama.service
-        run "$repo/scripts/assistant-setup.sh" enable
-        if ((DRY)); then info "[dry-run] assistant-setup.sh pull (background)"
-        else setsid -f "$repo/scripts/assistant-setup.sh" pull >/dev/null 2>&1; info "model $ai_model: downloading in the background (a notification says when it is ready)"; fi
-    fi
 fi
 if ((FIRST)); then info "login screen: sunbird-dawn, set up by the Sunbird ISO"
 elif ask "Login screen theme (qylock, pick one from a list)?"; then

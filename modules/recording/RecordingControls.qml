@@ -29,9 +29,6 @@ Scope {
     IpcHandler {
         target: "recording"
 
-        function region(geom: string): void {      // before started: the area, for the corners around it
-            Recording.region = geom;
-        }
         function started(file: string, audio: string): void {
             Recording.start(file, audio === "1");
         }
@@ -40,85 +37,6 @@ Scope {
         }
         function stop(): void {
             Recording.stop();
-        }
-    }
-
-    // Corners around the recorded area while it records, a little outside it so they are not in the video
-    Variants {
-        model: Quickshell.screens
-
-        LazyLoader {
-            id: frameLoader
-            required property var modelData
-            readonly property var box: {
-                const m = /^(-?\d+),(-?\d+) (\d+)x(\d+)$/.exec((Recording.region || "").trim());
-                return m ? { x: +m[1] - modelData.x, y: +m[2] - modelData.y, w: +m[3], h: +m[4] } : null;
-            }
-            readonly property bool onThisScreen: !!box && box.x < modelData.width && box.y < modelData.height
-                && box.x + box.w > 0 && box.y + box.h > 0
-            active: Recording.active && onThisScreen
-
-            PanelWindow {
-                screen: frameLoader.modelData
-                WlrLayershell.namespace: "sunbird-recording-frame"
-                WlrLayershell.layer: WlrLayer.Overlay
-                exclusionMode: ExclusionMode.Ignore
-                color: "transparent"
-                anchors { top: true; bottom: true; left: true; right: true }
-                mask: Region {}                // clicks go through
-
-                // Drawn like the screenshot selection (frame, eight grips, a label above), all just outside the
-                // recorded area so none of it ends up in the video
-                Item {
-                    id: frame
-                    readonly property var b: frameLoader.box
-                    readonly property int gap: 2
-                    readonly property int dot: 9
-                    readonly property color tint: Recording.paused ? Theme.outline : "#ff4d4d"
-                    x: b.x - gap
-                    y: b.y - gap
-                    width: b.w + 2 * gap
-                    height: b.h + 2 * gap
-
-                    Rectangle {
-                        anchors.fill: parent
-                        anchors.margins: -1.5
-                        color: "transparent"
-                        border.color: frame.tint
-                        border.width: 1.5
-                    }
-
-                    Repeater {
-                        model: ["tl", "t", "tr", "r", "br", "b", "bl", "l"]
-
-                        Rectangle {
-                            required property string modelData
-                            readonly property real fx: modelData.indexOf("l") >= 0 ? 0 : modelData.indexOf("r") >= 0 ? 1 : 0.5
-                            readonly property real fy: modelData.indexOf("t") >= 0 ? 0 : modelData.indexOf("b") >= 0 ? 1 : 0.5
-                            // pushed outward so the grip never covers the recorded pixels
-                            x: fx * frame.width - frame.dot / 2 + (fx === 0 ? -frame.dot / 2 : fx === 1 ? frame.dot / 2 : 0)
-                            y: fy * frame.height - frame.dot / 2 + (fy === 0 ? -frame.dot / 2 : fy === 1 ? frame.dot / 2 : 0)
-                            width: frame.dot
-                            height: frame.dot
-                            radius: 2
-                            color: Theme.surface
-                            border.color: frame.tint
-                            border.width: 1.5
-                        }
-                    }
-
-                    Text {
-                        text: (Recording.paused ? "\u275a\u275a " : "\u25cf REC ") + Recording.clockText
-                            + "   " + frameLoader.box.w + "\u00d7" + frameLoader.box.h
-                        color: frame.tint
-                        font.family: "JetBrains Mono"
-                        font.pixelSize: 13
-                        font.weight: Font.DemiBold
-                        x: 0
-                        y: frameLoader.box.y > 30 ? -height - frame.dot - 4 : frame.height + frame.dot + 4
-                    }
-                }
-            }
         }
     }
 

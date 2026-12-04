@@ -109,7 +109,6 @@
     "power-profiles-daemon"
   ],
   "custom_commands": [
-    "systemctl --global enable sunbird-clipboard-wipe.service || true",
-    "systemctl --global enable sunbird-assistant-watch.service || true"
+    "systemctl --global enable sunbird-clipboard-wipe.service || true"
   ]
 }

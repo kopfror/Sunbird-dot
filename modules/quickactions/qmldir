@@ -1,5 +1,0 @@
-module qs.modules.quickactions
-QuickActions 1.0 QuickActions.qml
-QuickActionsWindow 1.0 QuickActionsWindow.qml
-QuickActionsCard 1.0 QuickActionsCard.qml
-PickOverlay 1.0 PickOverlay.qml
