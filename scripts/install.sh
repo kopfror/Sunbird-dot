@@ -50,6 +50,7 @@ CORE=(
     matugen awww cliphist wl-clipboard grim slurp wf-recorder
     tesseract tesseract-data-eng tesseract-data-ara imagemagick ffmpeg
     pipewire pipewire-pulse pipewire-alsa pipewire-jack wireplumber gst-plugin-pipewire
+    easyeffects calf lsp-plugins-lv2   # a clean microphone: noise, fan and keyboard taken out (extras/easyeffects)
     networkmanager bluez bluez-utils upower power-profiles-daemon
     brightnessctl ddcutil playerctl libnotify inotify-tools jq curl git python python-gobject zenity inetutils
     sddm kitty nano udiskie gtk-update-icon-cache
@@ -59,7 +60,7 @@ CORE=(
     base-devel cmake meson ninja cpio go qt6-shadertools vulkan-headers wayland-protocols   # hyprpm / hyprglass / ryogami build deps
 )
 APPS=(nautilus nautilus-python gnome-text-editor loupe file-roller 7zip unrar clapper gst-libav mpv)   # gst-libav: Clapper's AAC/H.264/H.265 decoders (via FFmpeg)
-AUR=(ttf-rubik-vf mpvpaper brave-bin)
+AUR=(ttf-rubik-vf mpvpaper brave-bin deepfilternet-plugin-pipewire-bin)   # DeepFilterNet: EasyEffects' Deep Noise Remover
 
 # --- helpers --------------------------------------------------------------------
 say()  { printf '\e[1;34m::\e[0m %s\n' "$*"; }
@@ -128,6 +129,8 @@ link "$repo" "$config_home/quickshell/sunbird"
 link "$repo/hypr/hypridle.conf" "$config_home/hypr/hypridle.conf"
 link "$repo/hypr/hyprlock.conf" "$config_home/hypr/hyprlock.conf"
 link "$repo/extras/kitty/sunbird-glass.conf" "$config_home/kitty/sunbird-glass.conf"
+# the microphone preset EasyEffects loads at login (hypr/sunbird.lua): RNNoise, DeepFilterNet, Speex, exciter, stereo tools
+link "$repo/extras/easyeffects/Sunbird-mic.json" "$data_home/easyeffects/input/Sunbird-mic.json"
 kitty_conf="$config_home/kitty/kitty.conf"
 if [[ -f "$kitty_conf" ]] && grep -qE '^[[:space:]]*(glob)?include[[:space:]]+.*sunbird-glass\.conf' "$kitty_conf"; then
     info "ok      $kitty_conf already includes sunbird-glass.conf"
