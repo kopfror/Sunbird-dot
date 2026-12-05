@@ -39,8 +39,9 @@ M.autostart = {
     -- Microphone effects (EasyEffects, the user's choice 2026-12-05): its "Sunbird-mic" preset cleans the voice
     -- (RNNoise, DeepFilterNet, Speex, exciter, stereo tools) into "Easy Effects Source", the main mic. Only when
     -- it is installed.
-    -- Its mic becomes the main one only when the main one is still the built-in/plugged-in microphone itself.
-    "sh -c 'command -v easyeffects >/dev/null || exit 0; easyeffects --service-mode -w & sleep 6; easyeffects -l Sunbird-mic; sleep 2; case $(pactl get-default-source) in alsa_input.*) pactl set-default-source easyeffects_source;; esac'",
+    -- Its mic becomes the main one only when the main one is still the built-in/plugged-in microphone itself, and
+    -- not when "Clean microphone" is off in Settings > Audio (then its effects are bypassed).
+    "sh -c 'command -v easyeffects >/dev/null || exit 0; easyeffects --service-mode -w & sleep 6; easyeffects -l Sunbird-mic; [ \"$(jq -r .services.cleanMic ~/.config/sunbird/config.json 2>/dev/null)\" = false ] && exec easyeffects -b 1; sleep 2; case $(pactl get-default-source) in alsa_input.*) pactl set-default-source easyeffects_source;; esac'",
     -- The shell
     M.shell_cmd,
     -- Lid and power button follow Settings > Power

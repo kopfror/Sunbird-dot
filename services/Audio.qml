@@ -3,6 +3,7 @@ pragma Singleton
 import QtQuick
 import Quickshell
 import Quickshell.Services.Pipewire
+import Quickshell.Io
 import qs.config
 
 // PipeWire default sink/source and application streams (native module).
@@ -33,6 +34,54 @@ Singleton {
     readonly property list<PwNode> sinks: Pipewire.nodes.values.filter(n => n.audio && n.isSink && !n.isStream)
     readonly property list<PwNode> sources: Pipewire.nodes.values.filter(n => n.audio && !n.isSink && !n.isStream)
     // Application playback streams (e.g. a browser tab playing sound).
+    // Microphones: the real ones, and EasyEffects' cleaned-up one ("Easy Effects Source") in front of them
+    // (EasyEffects' source is a virtual node, not in `sources`: looked for among all nodes)
+    readonly property PwNode cleanSource: _byName(Pipewire.nodes.values, "easyeffects_source")
+    readonly property list<PwNode> mics: sources.filter(n => n.name !== "easyeffects_source")
+    readonly property bool cleanMicOn: source !== null && cleanSource !== null && source === cleanSource
+    // The real microphone in use: the default one, or the one behind the clean one (as chosen in Settings)
+    readonly property PwNode mic: cleanMicOn
+        ? (_byName(mics, Config.services.micName) ?? (mics.length ? mics[0] : null))
+        : source
+    readonly property real micVolume: mic?.audio?.volume ?? 0
+    readonly property bool micMuted: mic?.audio?.muted ?? false
+
+    // (a plain loop: list<PwNode> properties have no .find)
+    function _byName(list: var, name: string): var {
+        for (let i = 0; i < list.length; i++)
+            if (list[i] && list[i].name === name)
+                return list[i];
+        return null;
+    }
+
+    // Picks the real microphone. With the clean one on, EasyEffects follows the default input, so the real one is
+    // made default for a moment, then the clean one again (EasyEffects never takes its own source as input).
+    function setMic(node: PwNode): void {
+        if (!node)
+            return;
+        Config.set("services.micName", node.name);
+        Pipewire.preferredDefaultAudioSource = node;
+        if (Config.services.cleanMic && cleanSource)
+            backToClean.restart();
+    }
+    function setCleanMic(on: bool): void {
+        Config.set("services.cleanMic", on);
+        eeBypass.command = ["easyeffects", "-b", on ? "2" : "1"];
+        eeBypass.running = true;
+        if (on && cleanSource)
+            Pipewire.preferredDefaultAudioSource = cleanSource;
+        else if (!on && mic)
+            Pipewire.preferredDefaultAudioSource = mic;
+    }
+    Timer {
+        id: backToClean
+        interval: 700
+        onTriggered: if (root.cleanSource) Pipewire.preferredDefaultAudioSource = root.cleanSource
+    }
+    Process {
+        id: eeBypass
+    }
+
     readonly property list<PwNode> streams: Pipewire.nodes.values.filter(n => n.audio && n.isStream && n.isSink)
 
     function setVolume(v: real): void {
@@ -100,6 +149,6 @@ Singleton {
 
     // Binding a node is required before its audio properties become valid.
     PwObjectTracker {
-        objects: [root.sink, root.source, ...root.streams]
+        objects: [root.sink, root.source, root.mic, ...root.streams]
     }
 }

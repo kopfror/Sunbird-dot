@@ -99,46 +99,70 @@ ColumnLayout {
     Card {
         SettingRow {
             icon: "mic"
-            title: "Input device"
-            description: Audio.sourceName !== "" ? Audio.sourceName : "Active recording source"
+            title: "Microphone"
+            description: Audio.mic ? (Audio.mic.description || Audio.mic.nickname || Audio.mic.name) : "No microphone found"
             Dropdown {
-                options: Audio.sources.length > 0
-                         ? Audio.sources.map(s => s.description || s.nickname || s.name)
-                         : ["Default input device"]
-                currentIndex: Math.max(0, Audio.sources.indexOf(Audio.source))
+                options: Audio.mics.length > 0
+                         ? Audio.mics.map(s => s.description || s.nickname || s.name)
+                         : ["No microphone"]
+                currentIndex: Math.max(0, Audio.mics.indexOf(Audio.mic))
                 onSelected: function(idx, opt) {
-                    if (Audio.sources[idx])
-                        Audio.setDefaultSource(Audio.sources[idx]);
+                    if (Audio.mics[idx])
+                        Audio.setMic(Audio.mics[idx]);
                 }
             }
         }
 
         SettingRow {
             icon: "tune"
-            title: "Input volume"
-            description: "Microphone recording volume"
+            title: "Microphone volume"
+            description: "How loud the microphone records (" + Math.round(Audio.micVolume * 100) + "%). Around 70% is clear; near 100% your voice can distort."
             showDivider: true
             SliderControl {
                 id: inVolSlider
-                value: Audio.sourceVolume
+                value: Audio.micVolume
                 onMoved: function(v) {
-                    Audio.setSourceVolume(v);
+                    Audio.setNodeVolume(Audio.mic, v);
                 }
                 Binding on value {
-                    value: Audio.sourceVolume
+                    value: Audio.micVolume
                     when: !inVolSlider.pressed
                 }
             }
         }
 
         SettingRow {
-            icon: "mic_off"
-            title: "Mute microphone"
-            description: "Silence the active microphone"
+            visible: Audio.cleanSource !== null
+            icon: "noise_control_off"
+            title: "Clean microphone"
+            description: "Takes the fan, the keyboard and room noise out of your voice (EasyEffects: RNNoise, DeepFilterNet, Speex). Off: the plain microphone."
             showDivider: true
             Toggle {
-                checked: Audio.sourceMuted
-                onClicked: Audio.toggleSourceMute()
+                checked: Audio.cleanMicOn
+                onClicked: Audio.setCleanMic(!Audio.cleanMicOn)
+            }
+        }
+
+        SettingRow {
+            visible: Audio.cleanSource !== null
+            icon: "graphic_eq"
+            title: "Fine-tune the clean microphone"
+            description: "Opens EasyEffects to change each effect yourself."
+            showDivider: true
+            SmallButton {
+                label: "Open"
+                onClicked: Quickshell.execDetached(["easyeffects"])
+            }
+        }
+
+        SettingRow {
+            icon: "mic_off"
+            title: "Mute microphone"
+            description: "Silence the microphone"
+            showDivider: true
+            Toggle {
+                checked: Audio.micMuted
+                onClicked: Audio.setNodeMuted(Audio.mic, !Audio.micMuted)
             }
         }
     }
@@ -223,6 +247,38 @@ ColumnLayout {
                 Binding on value { value: Config.notifications.soundVolume; when: !alertSlider.pressed }
                 onMoved: function(v) { root.settings.change("notifications.soundVolume", Math.round(v * 100) / 100); }
             }
+        }
+    }
+
+    component SmallButton: Rectangle {
+        id: sb
+        property string label: ""
+        property bool primary: false
+        signal clicked()
+        implicitWidth: sbText.implicitWidth + 22
+        implicitHeight: 30
+        radius: 10
+        color: primary ? (sbArea.containsMouse ? Palette.buttonHover : Palette.accent)
+                       : (sbArea.containsMouse ? Palette.cardHover : Palette.page)
+        border.width: primary ? 0 : 1
+        border.color: Palette.borderStrong
+
+        Text {
+            id: sbText
+            anchors.centerIn: parent
+            text: sb.label
+            font.family: "Inter"
+            font.pixelSize: 12
+            font.weight: sb.primary ? Font.DemiBold : Font.Normal
+            color: sb.primary ? Palette.accentText : Palette.text
+        }
+
+        MouseArea {
+            id: sbArea
+            anchors.fill: parent
+            hoverEnabled: true
+            cursorShape: Qt.PointingHandCursor
+            onClicked: sb.clicked()
         }
     }
 }

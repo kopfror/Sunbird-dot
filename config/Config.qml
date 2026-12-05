@@ -270,6 +270,10 @@ Singleton {
             property JsonObject services: JsonObject {
                 property real audioMaxVolume: 1.0
                 property real audioStep: 0.05
+                // Microphone (Settings > Audio): the clean one is EasyEffects' "Sunbird-mic" (extras/easyeffects);
+                // micName = the real microphone behind it (node name; "" = the one in use)
+                property bool cleanMic: true
+                property string micName: ""
                 property real brightnessStep: 0.05
                 property int statsIntervalMs: 2000
                 // Bluetooth power remembered across restarts/logins (default off)
