@@ -21,6 +21,7 @@ import qs.modules.session
 import qs.modules.switcher
 import qs.modules.overview
 import qs.modules.dashboard
+import qs.modules.welcome
 
 // Sunbird entry point: starts the service layer and instantiates the visible
 // modules under modules/.
@@ -50,6 +51,7 @@ ShellRoot {
 
     // Dashboard: user, weather, clock, calendar, usage, media (Super+D).
     Dashboard {}
+    Welcome {}
 
     // Session menu: lock, log out, restart, shut down (Super+Escape).
     SessionMenu {}

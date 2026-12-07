@@ -129,6 +129,7 @@ link "$repo" "$config_home/quickshell/sunbird"
 link "$repo/hypr/hypridle.conf" "$config_home/hypr/hypridle.conf"
 link "$repo/hypr/hyprlock.conf" "$config_home/hypr/hyprlock.conf"
 link "$repo/extras/kitty/sunbird-glass.conf" "$config_home/kitty/sunbird-glass.conf"
+link "$repo/extras/sunbird-welcome.desktop" "$data_home/applications/sunbird-welcome.desktop"   # the welcome page (first steps, shortcuts)
 # the microphone preset EasyEffects loads at login (hypr/sunbird.lua): RNNoise, DeepFilterNet, Speex, exciter, stereo tools
 link "$repo/extras/easyeffects/Sunbird-mic.json" "$data_home/easyeffects/input/Sunbird-mic.json"
 kitty_conf="$config_home/kitty/kitty.conf"

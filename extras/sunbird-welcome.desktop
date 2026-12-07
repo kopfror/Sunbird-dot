@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Welcome to Sunbird
+GenericName=Welcome
+Comment=First steps and shortcuts of the Sunbird desktop
+Exec=qs -c sunbird ipc call welcome open
+Icon=help-about
+Terminal=false
+Categories=System;Settings;
+Keywords=welcome;shortcuts;keys;help;start;sunbird;
