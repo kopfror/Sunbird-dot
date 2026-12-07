@@ -55,6 +55,22 @@ lock screen are made for Sunbird.
 Sunbird comes as its own installer ISO, or as a script for an Arch system you
 already have.
 
+## Coming soon: Blue Line
+
+Sunbird's own AI assistant is on its way. Not in this release yet; here is what it brings:
+
+- **A small helper by your pointer.** Ask it by voice (say "Blue Line") or by typing, in Arabic or English, and it
+  answers in your language, out loud if you like.
+- **It knows Sunbird.** Shortcuts, settings, logs: it can look at what is wrong and fix it with you, and it always asks
+  before changing anything.
+- **It shows you how.** It draws on the screen to explain, points at the button you need, and opens what you ask for.
+- **Your choice of AI.** On your own computer (Ollama), a Claude subscription, or your own API key: OpenAI, Gemini,
+  OpenRouter, DeepSeek, Groq, Mistral or xAI. Its hearing runs on your computer, or online for lighter machines.
+- **It learns.** It remembers what matters to you and writes down how it solved things, as notes you can read and edit
+  in Obsidian.
+- **Every day.** A morning brief (weather, prayers, your tasks) and a spoken reminder before each prayer.
+- **Optional.** Installed with one button in Settings, and removed the same way.
+
 ## Features
 
 - **Colours from your wallpaper.** Material 3 colours are made from the wallpaper and applied everywhere: bar, menus, terminal and GTK apps. Or pick one of four Sunbird themes.
