@@ -195,6 +195,43 @@ Also needed:
 > 16 GB of RAM and an NVIDIA GeForce RTX 3050 (proprietary driver). If it works, or does not work,
 > on your hardware, please [open an issue](https://github.com/kopfror/Sunbird-dot/issues) and say what you have.
 
+### NVIDIA laptops: freezes when waking from sleep
+
+Some NVIDIA laptops freeze or stay on a black screen when they wake from sleep (closing the lid, for example). The
+old "deep" sleep (S3) is the cause. `scripts/nvidia-sleep-fix.sh` switches to the modern sleep (s2idle, the one
+Windows uses on these laptops) and turns on NVIDIA's support for it (S0ix, and keeping video memory while asleep).
+It is not applied by itself: run it only if your laptop has this problem.
+
+```bash
+scripts/nvidia-sleep-fix.sh status   # is it applied? which sleep is in use?
+scripts/nvidia-sleep-fix.sh apply    # asks for your password, then restart
+```
+
+**Used and working on:** the Sunbird test laptop (Lenovo LOQ, Intel Core i5-12450HX, RTX 3050, NVIDIA open driver
+620). Before, it froze every time it woke; after, it wakes fine. A few seconds of a still screen right after waking
+is normal: the card is putting its video memory back.
+
+**Go back to the old sleep if:**
+
+- the battery drains fast while the laptop sleeps (more than about 3% an hour; check overnight, unplugged);
+- it does not wake, wakes by itself, or gets hot in the bag;
+- it is an older laptop (from before about 2019): many do not support the modern sleep well;
+- it has no NVIDIA card, or its sleep already worked before (then there is nothing to fix).
+
+**How to go back:**
+
+```bash
+scripts/nvidia-sleep-fix.sh undo     # asks for your password, then restart
+```
+
+By hand, it is the same as deleting the two files the fix made and rebuilding the boot image, then restarting:
+
+```bash
+sudo rm /etc/systemd/sleep.conf.d/70-sunbird-s2idle.conf /etc/modprobe.d/70-sunbird-nvidia-sleep.conf && sudo mkinitcpio -P
+```
+
+After the restart, `cat /sys/power/mem_sleep` shows `s2idle [deep]` again on a laptop that used deep before (the one in brackets is in use).
+
 ## Credits and license
 
 Sunbird stands on the work of many open-source projects. The shell's ideas and parts of its code come from
