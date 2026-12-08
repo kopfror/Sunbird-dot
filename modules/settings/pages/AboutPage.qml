@@ -1,5 +1,6 @@
 import QtQuick 2.15
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Io
 import qs.services
 import "../components"
@@ -142,14 +143,70 @@ ColumnLayout {
 
         SettingRow {
             icon: "dns"
+            id: hostRow
             title: "Computer name"
-            description: "How this computer appears on the network"
+            description: hostRow.message !== "" ? hostRow.message : "On the network and Bluetooth. Type a new name, then Enter."
             showDivider: true
-            Text {
-                text: root.settings && root.settings.profileHostname ? root.settings.profileHostname : "—"
-                font.family: "JetBrainsMono Nerd Font"
-                font.pixelSize: 12
-                color: Palette.text
+            property string message: ""
+            readonly property string current: root.settings && root.settings.profileHostname ? root.settings.profileHostname : ""
+
+            Process {
+                id: hostSet
+                stdout: StdioCollector {
+                    onStreamFinished: {
+                        const out = text.trim();
+                        if (out.startsWith("error:") || out === "") {
+                            hostRow.message = out ? out.slice(6).trim() : "Not renamed";
+                            hostInput.text = hostRow.current;
+                        } else {
+                            hostRow.message = "Renamed";
+                            if (root.settings)
+                                root.settings.profileHostname = out;
+                        }
+                    }
+                }
+            }
+
+            Rectangle {
+                implicitWidth: 200
+                implicitHeight: 32
+                radius: 10
+                color: hostInput.activeFocus ? Palette.cardHover : Palette.page
+                border.width: 1
+                border.color: hostInput.activeFocus ? Palette.borderFocus : Palette.borderStrong
+
+                TextInput {
+                    id: hostInput
+                    anchors.fill: parent
+                    anchors.leftMargin: 10
+                    anchors.rightMargin: 10
+                    verticalAlignment: TextInput.AlignVCenter
+                    horizontalAlignment: TextInput.AlignRight
+                    font.family: "JetBrainsMono Nerd Font"
+                    font.pixelSize: 12
+                    color: Palette.text
+                    selectionColor: Palette.accent
+                    selectedTextColor: Palette.accentText
+                    selectByMouse: true
+                    clip: true
+                    maximumLength: 63
+                    validator: RegularExpressionValidator { regularExpression: /[A-Za-z0-9-]*/ }
+
+                    Binding on text {
+                        value: hostRow.current
+                        when: !hostInput.activeFocus && !hostSet.running
+                    }
+
+                    onAccepted: {
+                        const n = hostInput.text.trim();
+                        hostInput.focus = false;
+                        if (n === "" || n === hostRow.current)
+                            return;
+                        hostRow.message = "Renaming… (asks for your password)";
+                        hostSet.command = ["bash", Quickshell.shellDir + "/scripts/set-hostname.sh", n];
+                        hostSet.running = true;
+                    }
+                }
             }
         }
     }
