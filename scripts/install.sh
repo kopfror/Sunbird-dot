@@ -249,6 +249,13 @@ if ((!FIRST)) && [[ ! -e /usr/lib/udev/rules.d/90-sunbird-battery.rules && ! -e 
 fi
 if ((!FIRST)); then
     run sudo systemctl enable NetworkManager bluetooth || true
+    # The computer is named sunbird (on the network and on Bluetooth), but only when it still has the stock
+    # Arch name: a name its owner chose is left as it is.
+    case "$(hostnamectl hostname 2>/dev/null || cat /etc/hostname 2>/dev/null)" in
+        ""|archlinux|archiso|localhost|localhost.localdomain)
+            echo "Naming this computer sunbird (it had Arch's default name)"
+            run sudo hostnamectl set-hostname sunbird || true ;;
+    esac
     # NVIDIA: save the card's memory before sleep and bring it back after, or waking up can leave a black screen.
     # On by itself (no question) when there is an NVIDIA GPU and its driver ships the services.
     if lspci 2>/dev/null | grep -qi nvidia && [[ -e /usr/lib/systemd/system/nvidia-suspend.service ]]; then
