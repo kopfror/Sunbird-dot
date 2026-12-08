@@ -297,6 +297,33 @@ PanelWindow {
                         wrapMode: Text.WordWrap
                     }
 
+                    // "Don't show again": it stops opening by itself when the computer starts, and closes now
+                    Rectangle {
+                        implicitWidth: dsText.implicitWidth + 24
+                        implicitHeight: 30
+                        radius: 15
+                        color: dsArea.containsMouse ? Theme.alpha(Theme.onSurface, 0.12) : Theme.alpha(Theme.onSurface, 0.06)
+                        border.width: 1
+                        border.color: Theme.alpha(Theme.outlineVariant, 0.5)
+                        StyledText {
+                            id: dsText
+                            anchors.centerIn: parent
+                            text: "Don't show again"
+                            font.pixelSize: Tokens.font.size.small
+                            color: Theme.onSurface
+                        }
+                        MouseArea {
+                            id: dsArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: Qt.PointingHandCursor
+                            onClicked: {
+                                win.panel.setAtLogin(false);
+                                win.panel.hide();
+                            }
+                        }
+                    }
+
                     StyledText {
                         text: "Show at login"
                         font.pixelSize: Tokens.font.size.small

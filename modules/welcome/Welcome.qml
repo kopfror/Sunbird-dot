@@ -94,5 +94,7 @@ Scope {
         function toggle(): void { root.toggle() }
         function open(): void { root.show() }
         function close(): void { root.hide() }
+        function dontShowAgain(): void { root.setAtLogin(false); root.hide() }
+        function showAtLogin(): bool { return root.atLogin }
     }
 }
