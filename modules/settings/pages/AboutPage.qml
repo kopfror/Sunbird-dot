@@ -121,6 +121,39 @@ ColumnLayout {
         }
     }
 
+    // ── Account (was the Profile page) ─────────
+    SectionLabel {
+        text: "Account"
+        Layout.topMargin: 4
+    }
+
+    Card {
+        SettingRow {
+            icon: "person"
+            title: "User"
+            description: "Your account on this computer"
+            Text {
+                text: root.settings && root.settings.profileUser ? root.settings.profileUser : "—"
+                font.family: "JetBrainsMono Nerd Font"
+                font.pixelSize: 12
+                color: Palette.text
+            }
+        }
+
+        SettingRow {
+            icon: "dns"
+            title: "Computer name"
+            description: "How this computer appears on the network"
+            showDivider: true
+            Text {
+                text: root.settings && root.settings.profileHostname ? root.settings.profileHostname : "—"
+                font.family: "JetBrainsMono Nerd Font"
+                font.pixelSize: 12
+                color: Palette.text
+            }
+        }
+    }
+
     // ── System Specifications ──────────────────
     SectionLabel {
         text: "System specifications"

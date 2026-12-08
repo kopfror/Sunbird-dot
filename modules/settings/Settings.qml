@@ -147,9 +147,11 @@ Scope {
             "Display", "Appearance", "Wallpaper", "Windows",
             "Bars", "Dock", "Dashboard", "Launcher", "Notifications", "Lock",
             "Network", "Bluetooth", "Audio", "Input", "Keybinds",
-            "Power", "Apps", "DateTime", "About", "Profile"
+            "Power", "Apps", "DateTime", "About"
         ];
-        const clean = name.trim().toLowerCase().replace(/[-_ ]/g, "");
+        let clean = name.trim().toLowerCase().replace(/[-_ ]/g, "");
+        if (clean === "profile" || clean === "account")       // the account is on About now
+            clean = "about";
         const match = pages.find(p => p.toLowerCase() === clean);
         if (match)
             currentPage = match;
@@ -334,9 +336,6 @@ Scope {
             function getVisibleItems() {
                 var q = searchInput.text.trim().toLowerCase();
                 var list = [];
-                if (q === "" || "profile".indexOf(q) !== -1 || (root.profileUser !== "—" && root.profileUser.toLowerCase().indexOf(q) !== -1)) {
-                    list.push({ name: "Profile", icon: "person", page: "Profile" });
-                }
                 for (var s = 0; s < win.sections.length; ++s) {
                     var items = win.sections[s].items;
                     for (var i = 0; i < items.length; ++i) {
@@ -345,6 +344,11 @@ Scope {
                         }
                     }
                 }
+                // The account (user and computer name) is on About: searching for it finds About
+                if (q !== "" && !list.some(it => it.page === "About")
+                        && ("profile".indexOf(q) !== -1 || "account".indexOf(q) !== -1
+                            || (root.profileUser !== "—" && root.profileUser.toLowerCase().indexOf(q) !== -1)))
+                    list.push({ name: "About", icon: "info", page: "About" });
                 return list;
             }
 
@@ -587,21 +591,21 @@ Scope {
                                 width: sidebarFlickable.width - 16
                                 spacing: 4
 
-                                // Profile Entry Card (above DESKTOP, no section title)
+                                // Account card (above DESKTOP, no section title): opens About, where the account is
                                 Rectangle {
                                     id: profileCard
                                     readonly property bool isMatched: {
                                         var q = searchInput.text.trim().toLowerCase();
-                                        return q === "" || "profile".indexOf(q) !== -1 || (root.profileUser !== "—" && root.profileUser.toLowerCase().indexOf(q) !== -1);
+                                        return q === "" || "profile".indexOf(q) !== -1 || "account".indexOf(q) !== -1 || (root.profileUser !== "—" && root.profileUser.toLowerCase().indexOf(q) !== -1);
                                     }
                                     visible: isMatched
                                     Layout.fillWidth: true
                                     Layout.preferredHeight: visible ? 64 : 0
                                     Layout.bottomMargin: 6
                                     radius: 10
-                                    color: root.currentPage === "Profile" ? Palette.cardSelected : (profileMouseArea.containsMouse ? Palette.cardHover : Palette.surfaceLow)
+                                    color: root.currentPage === "About" ? Palette.cardSelected : (profileMouseArea.containsMouse ? Palette.cardHover : Palette.surfaceLow)
                                     border.width: 1
-                                    border.color: root.currentPage === "Profile" ? Palette.borderFocus : (profileMouseArea.containsMouse ? Palette.borderHover : Palette.border)
+                                    border.color: root.currentPage === "About" ? Palette.borderFocus : (profileMouseArea.containsMouse ? Palette.borderHover : Palette.border)
                                     clip: true
 
                                     Behavior on color { ColorAnimation { duration: 150 } }
@@ -620,7 +624,7 @@ Scope {
                                             radius: 18
                                             color: Palette.surfaceElevated
                                             border.width: 1
-                                            border.color: root.currentPage === "Profile" ? Palette.borderFocus : Palette.borderStrong
+                                            border.color: root.currentPage === "About" ? Palette.borderFocus : Palette.borderStrong
                                             Layout.alignment: Qt.AlignVCenter
 
                                             Text {
@@ -644,7 +648,7 @@ Scope {
                                                 font.family: "Inter"
                                                 font.pixelSize: 13
                                                 font.weight: Font.DemiBold
-                                                color: root.currentPage === "Profile" || profileMouseArea.containsMouse ? Palette.accent : Palette.text
+                                                color: root.currentPage === "About" || profileMouseArea.containsMouse ? Palette.accent : Palette.text
                                                 elide: Text.ElideRight
                                                 Layout.fillWidth: true
                                             }
@@ -677,7 +681,7 @@ Scope {
                                         hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
                                         onClicked: {
-                                            root.currentPage = "Profile";
+                                            root.currentPage = "About";
                                         }
                                     }
                                 }
