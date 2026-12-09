@@ -214,7 +214,7 @@ mime() { local app="$1"; shift; for m in "$@"; do run xdg-mime default "$app" "$
 mime org.gnome.Nautilus.desktop inode/directory
 mime org.gnome.TextEditor.desktop text/plain text/markdown text/x-python text/x-shellscript application/json application/x-yaml text/x-log
 mime org.gnome.Loupe.desktop image/png image/jpeg image/webp image/gif image/bmp image/svg+xml image/avif
-mime com.github.rafostar.Clapper.desktop video/mp4 video/x-matroska video/webm video/quicktime video/x-msvideo
+mime mpv.desktop video/mp4 video/x-matroska video/webm video/quicktime video/x-msvideo video/mpeg video/ogg
 mime mpv.desktop audio/mpeg audio/flac audio/ogg audio/x-wav
 mime org.gnome.FileRoller.desktop application/zip application/x-tar application/gzip application/x-7z-compressed application/vnd.rar
 [[ -f /usr/share/applications/ai.storyteller.pdfcraft.desktop ]] && mime ai.storyteller.pdfcraft.desktop application/pdf
