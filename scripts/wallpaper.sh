@@ -82,6 +82,15 @@ case "$cmd" in
         export QML2_IMPORT_PATH="$ROOT_DIR/tools/ryogami/qml${QML2_IMPORT_PATH:+:$QML2_IMPORT_PATH}"
         export RYOGAMI_START_VISIBLE="1"
         export ROOT_DIR="$ROOT_DIR"
+        # A closed picker stays alive hidden (to open fast) but kept using the CPU (~2-7%) and ~0.6 GB: once it
+        # has been closed for a minute, it ends (the next open starts it again, a second or two slower).
+        setsid bash -c '
+            pat="qs -p $1/tools/ryogami\$"; hidden=0; sleep 5
+            while pgrep -f "$pat" >/dev/null; do
+                if hyprctl layers -j 2>/dev/null | grep -q "\"ryogami-picker\""; then hidden=0; else hidden=$((hidden + 1)); fi
+                if (( hidden >= 6 )); then pkill -f "$pat"; break; fi
+                sleep 10
+            done' _ "$ROOT_DIR" >/dev/null 2>&1 < /dev/null &
         exec qs -p "$ROOT_DIR/tools/ryogami"
         ;;
     daemon)
