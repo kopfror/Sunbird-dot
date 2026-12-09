@@ -94,12 +94,20 @@ case "$mime" in
        esac ;;
 esac
 
+# mpvpaper catches the usual stop signal and keeps playing: every video chosen added one more, all
+# playing at once (3 found on 2026-12-09). Ask, then force the ones still there.
+stop_videos() {
+    pkill -x mpvpaper 2>/dev/null || return 0
+    for _ in 1 2 3 4 5; do pgrep -x mpvpaper >/dev/null || return 0; sleep 0.1; done
+    pkill -KILL -x mpvpaper 2>/dev/null || true
+}
+
 mkdir -p "$state_dir"
 source_img="$file"
 
 if [[ "$kind" == video ]]; then
     command -v mpvpaper >/dev/null || die "mpvpaper not installed"
-    pkill -x mpvpaper 2>/dev/null || true
+    stop_videos
     # Detach so the wallpaper outlives this script.
     setsid -f mpvpaper -o "no-audio loop panscan=1.0 hwdec=auto" '*' "$file" >/dev/null 2>&1
     if [[ "$preview" != 1 && "$restore" != 1 ]]; then
@@ -123,7 +131,7 @@ if [[ "$kind" == video ]]; then
     fi
 else
     command -v awww >/dev/null || die "awww not installed"
-    pkill -x mpvpaper 2>/dev/null || true
+    stop_videos
     awww query >/dev/null 2>&1 || die "awww-daemon is not running"
     # A very short, plain fade: just enough to see that it changed (user).
     args=(--transition-type fade --transition-duration 0.4 --transition-fps 60 --resize "$resize")
