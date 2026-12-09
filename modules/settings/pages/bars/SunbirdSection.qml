@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Layouts
 import qs.config
-import Quickshell.Services.SystemTray
+import Quickshell.Io
 import "../../components"
 
 ColumnLayout {
@@ -44,7 +44,18 @@ ColumnLayout {
     }
 
     // Tray icon key: id without trailing numbers ("Claude_status_icon_1" -> "Claude_status_icon").
-    function trayKey(i) { return String(i.id || i.title || "").replace(/_?\d+$/, ""); }
+    // The tray icons there now, asked from the shell (Settings is its own app and has no tray of its own).
+    property var trayNow: []
+    Process {
+        running: true
+        command: ["qs", "-c", "sunbird", "ipc", "call", "sunbird", "trayKeys"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { root.trayNow = JSON.parse(text); }
+                catch (e) { root.trayNow = []; }
+            }
+        }
+    }
     function toggleTrayHidden(key, hide) {
         if (!root.settings) return;
         const cur = (Config.bar.trayHidden || []).filter(k => k !== key);
@@ -179,10 +190,8 @@ ColumnLayout {
                 // app is closed), then the icons that are in the tray now.
                 model: {
                     const keys = (Config.bar.trayHidden || []).slice();
-                    for (const i of SystemTray.items.values) {
-                        const k = root.trayKey(i);
+                    for (const k of root.trayNow)
                         if (k && keys.indexOf(k) === -1) keys.push(k);
-                    }
                     return keys;
                 }
 
@@ -198,7 +207,7 @@ ColumnLayout {
 
     // ── Top Bar ────────────────────────────────
     SectionLabel {
-        text: "Sunbird L — Top Bar"
+        text: "Sunbird L — top bar"
         Layout.topMargin: 4
     }
 
@@ -260,17 +269,15 @@ ColumnLayout {
             }
         }
 
-        // Shown greyed out until Arabic quotes are added (quotes are English for now).
         SettingRow {
             icon: "translate"
             title: "Quotes language"
             description: "English, Arabic or both"
             showDivider: true
-            connected: false
-            hint: "coming soon"
             Segmented {
                 options: ["English", "Arabic", "Both"]
-                currentIndex: 0
+                currentIndex: Math.max(0, ["en", "ar", "both"].indexOf(Config.bar.quotesLang))
+                onSelected: function(idx) { if (root.settings) root.settings.change("bar.quotesLang", ["en", "ar", "both"][idx]); }
             }
         }
 

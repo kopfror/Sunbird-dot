@@ -15,7 +15,8 @@ Scope {
 
     property bool open: false
     property string monitor: ""
-    property bool atLogin: true                 // "Show at login" (remembered in the state folder)
+    // "Show at login": Settings > Shortcuts too (general.welcomeAtLogin)
+    readonly property bool atLogin: Config.general.welcomeAtLogin !== false
     readonly property string _file: Paths.stateDir + "/welcome.json"
 
     function show(): void {
@@ -35,10 +36,7 @@ Scope {
         open ? hide() : show();
     }
     function setAtLogin(on: bool): void {
-        atLogin = on;
-        saver.command = ["sh", "-c", "mkdir -p \"$1\" && printf '%s' \"$2\" > \"$3\"", "sh", Paths.stateDir,
-                         JSON.stringify({ atLogin: on, seen: true }), root._file];
-        saver.running = true;
+        Config.set("general.welcomeAtLogin", on);
     }
 
     Timer {
@@ -53,16 +51,25 @@ Scope {
     FileView {
         path: root._file
         onLoaded: {
-            try {
-                const d = JSON.parse(text());
-                root.atLogin = d.atLogin !== false;
+            let off = false;
+            try {                               // the choice used to live here: carried over to the settings once
+                off = JSON.parse(text()).atLogin === false;
             } catch (e) {}
-            if (root.atLogin)
+            if (off) {
+                if (Config.general.welcomeAtLogin !== false)
+                    root.setAtLogin(false);
+                saver.command = ["sh", "-c", "printf '%s' '{\"seen\":true}' > \"$1\"", "sh", root._file];
+                saver.running = true;           // carried over: the file no longer decides
+            }
+            if (!off && root.atLogin)
                 startTimer.start();
         }
-        onLoadFailed: {
-            root.setAtLogin(true);
-            startTimer.start();
+        onLoadFailed: {                         // the first login: shown, and remembered as seen
+            saver.command = ["sh", "-c", "mkdir -p \"$1\" && printf '%s' '{\"seen\":true}' > \"$2\"", "sh",
+                             Paths.stateDir, root._file];
+            saver.running = true;
+            if (root.atLogin)
+                startTimer.start();
         }
     }
     Timer {

@@ -84,6 +84,14 @@ ColumnLayout {
         workspaceStyle = (wss === "numbers" || wss === "magic" || wss === "kanji" || wss === "rings" || wss === "aurora" || wss === "default") ? wss : "default";
     }
 
+    property var _want: null
+    property int _tries: 0
+    function writeTokens2(): void {        // write again what Settings asked for (keeps the count of tries)
+        const n = root._tries;
+        root.writeTokens();
+        root._tries = n;
+    }
+
     function writeTokens() {
         const next = tokens.slice();
         while (next.length < wsField + 48) {
@@ -95,6 +103,10 @@ ColumnLayout {
         next[wsField + 43] = barBorderEnabled ? "1" : "0";
         next[wsField + 45] = String(barAnim);
         tokens = next;
+        // What Settings asked for: if the bar saves its own copy over it at the same moment,
+        // it is written again (onLoaded below), up to 3 times
+        root._want = [workspaceStyle, barShellStyle, barBorderEnabled ? "1" : "0", String(barAnim)];
+        root._tries = 0;
         saveProc.command = ["bash", "-c", "mkdir -p '" + root.cacheDir + "' && echo '" + next.join(" ") + "' > '" + root.cachePath + "'"];
         saveProc.running = false;
         saveProc.running = true;
@@ -105,7 +117,22 @@ ColumnLayout {
         path: root.cachePath
         watchChanges: true
         printErrors: false
-        onLoaded: root.parseContent(cacheView.text())
+        onLoaded: {
+            const t = cacheView.text();
+            if (root._want) {
+                const p = String(t || "").trim().split(/\s+/);
+                const w = root.wsField;
+                const now = [p[w + 8], p[w + 42], p[w + 43], p[w + 45]];
+                if (JSON.stringify(now) === JSON.stringify(root._want) || root._tries >= 3) {
+                    root._want = null;
+                } else {
+                    root._tries++;
+                    root.writeTokens2();
+                    return;
+                }
+            }
+            root.parseContent(t);
+        }
         onFileChanged: cacheView.reload()
     }
 

@@ -8,7 +8,7 @@ repo="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)"
 cfg() { python3 -c "import json,os,sys;d=json.load(open(os.path.expanduser('~/.config/sunbird/config.json')));print((d.get('appearance') or {}).get(sys.argv[1]) or '')" "$1" 2>/dev/null; }
 accent="$(cfg accent)"
 palette="$(cfg palette)"
-if [[ -n "$palette" ]]; then
+if [[ -n "$palette" && "$palette" != wallpaper ]]; then
     # A named colour theme wins over the wallpaper and the accent.
     exec python3 "$repo/scripts/palette.py" apply "$palette"
 fi

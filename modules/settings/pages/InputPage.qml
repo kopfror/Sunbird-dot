@@ -173,7 +173,7 @@ ColumnLayout {
             showDivider: true
             HyprToggle {
                 settings: root.settings
-                path: "input:touchpad:tap-to-click"
+                path: "input:touchpad:tap_to_click"
                 fallback: true
             }
         }

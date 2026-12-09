@@ -714,6 +714,7 @@ ShellRoot {
             '    file="$dir/recording_$(date +%Y-%m-%d_%H-%M-%S).mp4"; ' +
             '    audio_opts=""; ' +
             '    [ "$1" = "1" ] && audio_opts="--audio"; ' +
+            '    qs -c sunbird ipc call recording region "$2" >/dev/null 2>&1; ' +
             '    qs -c sunbird ipc call recording started "$file" "$1" >/dev/null 2>&1; ' +
             '    wf-recorder -g "$2" $audio_opts -f "$file" >/dev/null 2>&1; ' +
             '    qs -c sunbird ipc call recording stopped "$file" >/dev/null 2>&1; ' +

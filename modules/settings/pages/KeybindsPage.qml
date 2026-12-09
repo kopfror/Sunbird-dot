@@ -2,6 +2,7 @@ import QtQuick 2.15
 import QtQuick.Layouts
 import Quickshell
 import Quickshell.Io
+import qs.config
 import "../components"
 
 ColumnLayout {
@@ -207,6 +208,19 @@ ColumnLayout {
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: { root.adding = true; root.newKeys = ""; root.message = ""; if (root.nameInput) { root.nameInput.text = ""; root.nameInput.forceActiveFocus(); } if (root.commandInput) root.commandInput.text = ""; }
+            }
+        }
+    }
+
+    // The welcome page, which lists the desktop's shortcuts (modules/welcome): open it, and whether it opens at login
+    Card {
+        SettingRow {
+            icon: "keyboard"
+            title: "Shortcuts page at login"
+            description: "Open it any time with Super+/"
+            Toggle {
+                checked: Config.general.welcomeAtLogin !== false
+                onToggled: function(c) { Config.set("general.welcomeAtLogin", c); }
             }
         }
     }

@@ -27,7 +27,7 @@ ColumnLayout {
         SettingRow {
             icon: "grid_view"
             title: "Window layout"
-            description: "Hyprland automatic tiling layout engine"
+            description: "How windows are arranged"
             Segmented {
                 options: ["Dwindle", "Master"]
                 currentIndex: root.settings && root.settings.hypr("general:layout", "dwindle") === "master" ? 1 : 0
@@ -219,8 +219,8 @@ ColumnLayout {
 
         SettingRow {
             icon: "motion_play"
-            title: "Keep apps moving in the background"
-            description: "Apps you are not using keep their animations running (e.g. a spinner while you look at another window)"
+            title: "Animate windows in the background"
+            description: "Keep animations running in windows behind"
             showDivider: true
             Segmented {
                 options: ["Off", "On"]

@@ -178,8 +178,8 @@ ColumnLayout {
 
         SettingRow {
             icon: "desktop_windows"
-            title: "Monitor placement"
-            description: "Apply background independently or replicate across screens"
+            title: "Multiple monitors"
+            description: "The same wallpaper on every screen, or one each"
             showDivider: true
             Segmented {
                 options: ["Same on all", "Per-monitor"]
@@ -191,7 +191,7 @@ ColumnLayout {
 
     // ── Rotation ───────────────────────────────
     SectionLabel {
-        text: "Rotation"
+        text: "Slideshow"
         Layout.topMargin: 4
     }
 

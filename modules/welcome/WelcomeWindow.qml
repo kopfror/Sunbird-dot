@@ -46,7 +46,7 @@ PanelWindow {
         { name: "Everyday", items: [
             ["Super Space", "App launcher"], ["Super D", "Dashboard"], ["Super I", "Settings"],
             ["Super W", "Wallpaper picker"], ["Super Escape", "Power menu"], ["Super L", "Lock the screen"],
-            ["Super R", "Restart the shell"] ] },
+            ["Super R", "Restart the shell"], ["Super /", "This page"] ] },
         { name: "Windows", items: [
             ["Super Q", "Terminal"], ["Super E", "Files"], ["Super C", "Close a window"],
             ["Super V", "Float / tile"], ["Super 1-9", "Go to a workspace"], ["Super Shift 1-9", "Move a window there"],
@@ -291,7 +291,7 @@ PanelWindow {
 
                     StyledText {
                         Layout.fillWidth: true
-                        text: "Open this page again any time from the launcher (search “Welcome”)."
+                        text: "Open this page again any time with Super + / or from the launcher (search “Welcome”)."
                         font.pixelSize: Tokens.font.size.small
                         color: Theme.onSurfaceVariant
                         wrapMode: Text.WordWrap

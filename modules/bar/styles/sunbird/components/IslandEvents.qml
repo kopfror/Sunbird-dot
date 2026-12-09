@@ -1,4 +1,6 @@
 import QtQuick
+import Quickshell.Services.Notifications
+import qs.config
 import qs.services
 import qs.theme
 
@@ -188,11 +190,27 @@ Item {
     }
 
     // ---- Notifications ----
+    function inQuietHours(): bool {
+        const q = Config.notifications.quietHours;
+        if (!q || q === "off")
+            return false;
+        const parts = q.split("-").map(Number);
+        const h = new Date().getHours();
+        return parts[0] > parts[1] ? (h >= parts[0] || h < parts[1]) : (h >= parts[0] && h < parts[1]);
+    }
+
     Connections {
         target: Notifications
 
         function onPopup(n): void {
             if (Notifications.doNotDisturb || !n)
+                return;
+            // Same filter as modules/notifications/Popups.qml: muted apps and
+            // quiet hours hold back everything but critical notifications.
+            const critical = n.urgency === NotificationUrgency.Critical;
+            if (!critical && (Config.notifications.mutedApps || []).indexOf(n.appName) !== -1)
+                return;
+            if (!critical && root.inQuietHours())
                 return;
             root.trigger("notification", {
                 appName: n.appName || "Notification",

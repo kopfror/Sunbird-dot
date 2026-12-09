@@ -21,7 +21,7 @@ ColumnLayout {
 
     // ── Global Bluetooth ───────────────────────
     SectionLabel {
-        text: "Bluetooth radio"
+        text: "Bluetooth"
     }
 
     Card {

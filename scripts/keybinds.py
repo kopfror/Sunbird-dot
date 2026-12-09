@@ -28,7 +28,8 @@ CUSTOM = os.path.join(HOME, ".config/sunbird/keybinds-custom.json")
 # (pattern on the action text, group, label); first match wins.
 RULES = [
     (r"launcher toggle", "Apps", "App launcher"),
-    (r"settings toggle", "Apps", "Settings"),
+    (r"settings(\.sh)? toggle", "Apps", "Settings"),
+    (r"game-mode\.sh toggle", "Apps", "Game mode"),
     (r"pkill -x qs|reload-shell\.sh", "Session", "Reload the shell"),
     (r'wallpaper\.sh" \.\. " ui"', "Apps", "Wallpaper center"),
     (r'wallpaper\.sh" \.\. " random"', "Apps", "Random wallpaper"),
@@ -39,6 +40,20 @@ RULES = [
     (r'screenshot\.sh" \.\. " screen"', "Screenshots", "Whole screen screenshot"),
     (r"lock\.sh", "Session", "Lock screen"),
     (r"hyprshutdown|dsp\.exit", "Session", "Log out / session menu"),
+    (r"session toggle", "Session", "Power menu"),
+    (r"switcher next", "Windows", "Switch windows"),
+    (r"dashboard toggle", "Apps", "Dashboard"),
+    (r"power-action\.sh.*powerkey", "Session", "Power button"),
+    (r"welcome toggle", "Apps", "Shortcuts page"),
+    (r"^group_focused", "Windows", "Group windows"),
+    (r"^group_all", "Windows", "Group all windows"),
+    (r"^ungroup_focused", "Windows", "Take window out of group"),
+    (r"^ungroup_all", "Windows", "Break up all groups"),
+    (r"group\.next", "Windows", "Next window in group"),
+    (r"group\.prev", "Windows", "Previous window in group"),
+    (r"overview next", "Workspaces", "Workspace overview"),
+    (r"overview prev", "Workspaces", "Workspace overview (back)"),
+    (r"switcher prev", "Windows", "Switch windows (back)"),
     (r"window\.close|killactive", "Windows", "Close window"),
     (r"window\.float", "Windows", "Float / tile window"),
     (r"window\.pseudo", "Windows", "Pseudo-tile window"),
@@ -129,6 +144,39 @@ def pretty(keys):
     return " + ".join(KEY_NAMES.get(k, k.upper() if len(k) == 1 else k) for k in normalize(keys).split(" + "))
 
 
+# The layout switch key chosen on Settings > Input (an xkb grp:* option in input:kb_options).
+SWITCH_KEYS = {"grp:alt_shift_toggle": "ALT + SHIFT", "grp:ctrl_shift_toggle": "CTRL + SHIFT",
+               "grp:caps_toggle": "CAPS LOCK", "grp:toggle": "RIGHT ALT", "grp:win_space_toggle": "SUPER + SPACE",
+               "grp:alt_space_toggle": "ALT + SPACE", "grp:ctrl_alt_toggle": "CTRL + ALT"}
+
+
+def layout_switch_key():
+    """Pretty name of the layout switch key, or None. Live value first, then the
+    value saved by Settings (hypr-settings.json), then hyprland.lua."""
+    opts = None
+    try:
+        r = subprocess.run(["hyprctl", "-j", "getoption", "input:kb_options"], capture_output=True, text=True, timeout=3)
+        opts = json.loads(r.stdout).get("str")
+    except (OSError, ValueError, subprocess.SubprocessError, AttributeError):
+        pass
+    if opts is None:
+        try:
+            opts = json.load(open(os.path.join(HOME, ".config/sunbird/hypr-settings.json"), encoding="utf-8")).get("input:kb_options")
+        except (OSError, ValueError, AttributeError):
+            pass
+    if opts is None:
+        try:
+            m = re.search(r'kb_options\s*=\s*"([^"]*)"', open(SOURCES[0], encoding="utf-8").read())
+            opts = m.group(1) if m else ""
+        except OSError:
+            opts = ""
+    for o in str(opts).split(","):
+        o = o.strip()
+        if o.startswith("grp:"):
+            return SWITCH_KEYS.get(o, o[4:].replace("_toggle", "").replace("_", " + ").upper())
+    return None
+
+
 def label_for(action):
     for pat, group, label in RULES:
         m = re.search(pat, action)
@@ -186,6 +234,9 @@ def collect():
                 keys = lua_string_value(args[0], variables)
                 if keys is None:
                     continue
+                # Not shortcuts: the lid switch, and bare Escape (it still reaches the app; non_consuming).
+                if normalize(keys).startswith("switch:") or normalize(keys) == "Escape":
+                    continue
                 action = substitute(args[1], variables)
                 opts = substitute(args[2], variables) if len(args) > 2 else ""
                 group, label = label_for(action)
@@ -205,12 +256,10 @@ def collect():
         binds.append({"bind": normalize(c["keys"]), "pretty": pretty(c["keys"]), "group": "Custom",
                       "label": c["name"], "action": "hl.dsp.exec_cmd(%s)" % lua_str(c["command"]),
                       "opts": "", "editable": True, "custom": True, "command": c["command"]})
-    try:
-        if "grp:alt_shift_toggle" in open(SOURCES[0], encoding="utf-8").read():
-            binds.append({"bind": None, "pretty": "ALT + SHIFT", "group": "Keyboard",
-                          "label": "Switch keyboard layout", "action": "", "opts": "", "editable": False})
-    except OSError:
-        pass
+    switch = layout_switch_key()
+    if switch:
+        binds.append({"bind": None, "pretty": switch, "group": "Keyboard",
+                      "label": "Switch keyboard layout", "action": "", "opts": "", "editable": False})
     seen, out = set(), []
     for b in binds:
         k = (b["group"], b["label"], b["pretty"])

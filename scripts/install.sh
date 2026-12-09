@@ -129,7 +129,6 @@ link "$repo" "$config_home/quickshell/sunbird"
 link "$repo/hypr/hypridle.conf" "$config_home/hypr/hypridle.conf"
 link "$repo/hypr/hyprlock.conf" "$config_home/hypr/hyprlock.conf"
 link "$repo/extras/kitty/sunbird-glass.conf" "$config_home/kitty/sunbird-glass.conf"
-link "$repo/extras/sunbird-welcome.desktop" "$data_home/applications/sunbird-welcome.desktop"   # the welcome page (first steps, shortcuts)
 # the microphone preset EasyEffects loads at login (hypr/sunbird.lua): RNNoise, DeepFilterNet, Speex, exciter, stereo tools
 link "$repo/extras/easyeffects/Sunbird-mic.json" "$data_home/easyeffects/input/Sunbird-mic.json"
 kitty_conf="$config_home/kitty/kitty.conf"
@@ -198,6 +197,8 @@ run gsettings set org.gnome.desktop.interface font-name "Rubik 11"
 run gsettings set org.gtk.gtk4.Settings.FileChooser sort-directories-first true
 run mkdir -p "$data_home/nautilus-python/extensions"
 link "$repo/extras/nautilus/sunbird-actions.py" "$data_home/nautilus-python/extensions/sunbird-actions.py"
+run mkdir -p "$data_home/applications"
+link "$repo/extras/sunbird-welcome.desktop" "$data_home/applications/sunbird-welcome.desktop"   # the welcome page (first steps, shortcuts)
 if ((FIRST)); then
     info "Hatter icons: will download in the background at first login (using Papirus for now)"
 elif [[ ! -d "$data_home/sunbird/Hatter" ]] && ask "Download the Hatter file-manager icons (about 430 MB, GPL-3)?"; then
@@ -247,6 +248,13 @@ if ((!FIRST)) && [[ ! -e /usr/lib/udev/rules.d/90-sunbird-battery.rules && ! -e 
     run sudo install -Dm644 "$repo/extras/udev/90-sunbird-battery.rules" /etc/udev/rules.d/90-sunbird-battery.rules
     run sudo udevadm trigger --subsystem-match=power_supply || true
 fi
+if ((!FIRST)) && [[ ! -e /usr/lib/systemd/system/NetworkManager-wait-online.service.d/sunbird-online-any.conf \
+                    && ! -e /etc/systemd/system/NetworkManager-wait-online.service.d/sunbird-online-any.conf ]] \
+   && ask "Faster start-up: count the network as ready as soon as one connection works (needs sudo)?"; then
+    run sudo install -Dm644 "$repo/extras/systemd/sunbird-online-any.conf" \
+        /etc/systemd/system/NetworkManager-wait-online.service.d/sunbird-online-any.conf
+    run sudo systemctl daemon-reload
+fi
 if ((!FIRST)); then
     run sudo systemctl enable NetworkManager bluetooth || true
     # The computer is named sunbird (on the network and on Bluetooth), but only when it still has the stock
@@ -264,6 +272,9 @@ if ((!FIRST)); then
     fi
     if ask "Use SDDM as the login screen?"; then
         run sudo systemctl enable sddm || true
+        run sudo pacman -S --needed xorg-xrandr xdotool
+        run sudo install -Dm755 "$repo/extras/sddm/sunbird-xsetup.sh" /usr/share/sunbird/sddm-xsetup.sh
+        run sudo install -Dm644 "$repo/extras/sddm/20-sunbird-screens.conf" /etc/sddm.conf.d/20-sunbird-screens.conf
     fi
 fi
 

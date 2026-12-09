@@ -147,7 +147,7 @@ ColumnLayout {
 
         SettingRow {
             icon: "blur_on"
-            title: "Translucent surface"
+            title: "See-through background"
             description: "Make the dock background semi-transparent"
             showDivider: true
             Toggle {
@@ -160,7 +160,7 @@ ColumnLayout {
 
         SettingRow {
             icon: "layers"
-            title: "Depth shadow"
+            title: "Shadow"
             description: "Soft drop shadow beneath dock elements"
             showDivider: true
             Toggle {
@@ -186,7 +186,7 @@ ColumnLayout {
 
         SettingRow {
             icon: "music_note"
-            title: "Now playing chip"
+            title: "Now playing"
             description: "Album art and playback controls on the dock"
             showDivider: true
             Toggle {

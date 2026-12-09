@@ -29,7 +29,7 @@ OPTIONS = [
     "decoration:rounding", "decoration:blur:enabled", "decoration:blur:size", "decoration:blur:passes",
     "decoration:shadow:enabled", "decoration:inactive_opacity", "animations:enabled",
     "input:repeat_delay", "input:repeat_rate", "input:sensitivity", "input:accel_profile",
-    "input:touchpad:tap-to-click", "input:touchpad:natural_scroll",
+    "input:touchpad:tap_to_click", "input:touchpad:natural_scroll",
     "input:touchpad:disable_while_typing", "input:kb_layout", "input:kb_options",
     "cursor:inactive_timeout",
     "plugin:hyprglass:glass_opacity",
@@ -122,7 +122,7 @@ def save(values):
     out = apply(values)
     if out != "ok":
         return out
-    state = saved_state()
+    state = {k: v for k, v in saved_state().items() if k in OPTIONS}   # drop old names (tap-to-click)
     state.setdefault(RENDER_UNFOCUSED, RENDER_UNFOCUSED_DEFAULT)
     state.update(values)
     os.makedirs(os.path.dirname(STATE), exist_ok=True)

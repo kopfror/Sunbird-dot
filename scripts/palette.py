@@ -120,9 +120,18 @@ def write_borders(r):
     subprocess.run(["hyprctl", "eval", lua], capture_output=True)
 
 
+def config_mode():
+    """Colour mode from Settings (appearance.mode), "dark" when unset."""
+    try:
+        a = json.load(open(os.path.join(HOME, ".config/sunbird/config.json"))).get("appearance") or {}
+        return "light" if a.get("mode") == "light" else "dark"
+    except (OSError, ValueError, AttributeError):
+        return "dark"
+
+
 def apply(tid):
     if tid in ("", "wallpaper"):
-        subprocess.run([os.path.join(REPO, "scripts/apply-colors.sh"), "dark"])
+        subprocess.run([os.path.join(REPO, "scripts/apply-colors.sh"), config_mode()])
         return "ok"
     p = THEMES.get(tid)
     if not p:

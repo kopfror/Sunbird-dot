@@ -64,9 +64,9 @@ Scope {
                 return;
             if (!critical && root.inQuietHours())
                 return;
-            if (Config.notifications.sound)
+            if (Config.notifications.sound && Config.notifications.soundVolume > 0)   // 0 % means no sound
                 Quickshell.execDetached(["sh", "-c", "command -v canberra-gtk-play >/dev/null && canberra-gtk-play -i message-new-instant -V " +
-                    (20 * Math.log10(Math.max(0.05, Config.notifications.soundVolume))).toFixed(1)]);
+                    (20 * Math.log10(Math.max(0.01, Config.notifications.soundVolume))).toFixed(1)]);
             // While the Sunbird L bar style is active, the live island announces
             // normal notifications; only show right-side popups for critical
             // urgency or notifications with action buttons.

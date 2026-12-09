@@ -143,7 +143,7 @@ ColumnLayout {
 
     // ── Regional Formats ───────────────────────
     SectionLabel {
-        text: "Regional formats"
+        text: "Language & region"
         Layout.topMargin: 4
     }
 

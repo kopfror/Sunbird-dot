@@ -26,6 +26,7 @@ Scope {
     IpcHandler {
         target: "dashboard"
         function toggle(): void { root.toggle() }
+        function isOpen(): bool { return root.open }
         function open(): void { root.show() }
         function close(): void { root.hide() }
     }
@@ -36,7 +37,11 @@ Scope {
         PanelWindow {
             id: win
 
-            screen: Quickshell.screens.find(s => s.name === (Hypr.focusedMonitor?.name ?? "")) ?? Quickshell.screens[0]
+            // With the bar on one screen only (Settings > Bars > Show on monitors), it stays there;
+            // with bars everywhere, it opens on the screen you are using.
+            screen: Config.bar.monitors === "primary"
+                ? (Quickshell.screens.find(s => s.name.startsWith("eDP")) ?? Quickshell.screens[0])
+                : (Quickshell.screens.find(s => s.name === (Hypr.focusedMonitor?.name ?? "")) ?? Quickshell.screens[0])
             anchors { top: true; bottom: true; left: true; right: true }
             color: "transparent"
             // Normal: the window starts below the bar, so the panel hangs from it.

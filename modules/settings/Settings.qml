@@ -6,13 +6,12 @@ import qs.config
 import qs.services
 import "components"
 
-// Sunbird Settings application: FloatingWindow overlay, system service wiring,
-// live profile extraction and IPC interface.
+// Sunbird Settings: FloatingWindow, system service wiring, live profile
+// extraction and IPC interface. Runs as its own app (settings.qml at the repo
+// root, started by scripts/settings.sh), not inside the shell.
 //
-//   qs -c sunbird ipc call settings open
-//   qs -c sunbird ipc call settings close
-//   qs -c sunbird ipc call settings toggle
-//   qs -c sunbird ipc call settings openPage Network
+//   scripts/settings.sh open | close | toggle | openPage Network
+//   (qs -c sunbird ipc call settings ... is forwarded there by the shell)
 Scope {
     id: root
 
@@ -56,6 +55,15 @@ Scope {
     function _hyprApply(values: var, persist: bool): void {
         Quickshell.execDetached(["python3", hyprScript, persist ? "save" : "apply", JSON.stringify(values)]);
     }
+    // Fit mode applies to the wallpaper already shown, also when Reset puts the old fit back
+    // (here, not on the Wallpaper page, so it works whichever page is open)
+    Connections {
+        target: Config.wallpaper
+        function onFitChanged(): void {
+            Quickshell.execDetached([Quickshell.env("HOME") + "/.config/quickshell/sunbird/scripts/wallpaper-refit.sh"]);
+        }
+    }
+
     Process {
         id: hyprReader
         running: root.open
@@ -104,7 +112,7 @@ Scope {
                 hyprChanged[key.slice(5)] = hyprValues[key.slice(5)];
         if (Object.keys(hyprChanged).length > 0)
             _hyprApply(hyprChanged, true);
-        const look = ["appearance.mode", "appearance.accent", "appearance.iconTheme",
+        const look = ["appearance.mode", "appearance.accent", "appearance.palette", "appearance.iconTheme",
                       "appearance.cursorTheme", "appearance.cursorSize"];
         if (Object.keys(originals).some(k => k.startsWith("lock.")))
             // Idle timers (hypridle) and the lock theme.
@@ -128,6 +136,12 @@ Scope {
         if (Object.keys(back).length > 0) {
             hyprValues = hv;
             _hyprApply(back, false);
+        }
+        if ("appearance.palette" in originals) {
+            // A colour theme is applied at once on click: put the old colours back.
+            const p = originals["appearance.palette"] || "";
+            Quickshell.execDetached(["python3", Quickshell.env("HOME") + "/.config/quickshell/sunbird/scripts/palette.py",
+                                     "apply", p === "" ? "wallpaper" : p]);
         }
         originals = ({});
     }
@@ -229,8 +243,7 @@ Scope {
     IpcHandler {
         target: "settings"
 
-        // "Display" when open (the current page), "" when closed. Used by
-        // scripts/reload-shell.sh to reopen Settings after a restart.
+        // "Display" when open (the current page), "" when closed.
         function openedPage(): string {
             return root.open ? root.currentPage : "";
         }
@@ -383,6 +396,11 @@ Scope {
 
                 Keys.onDownPressed: function(event) {
                     win.moveSelection(1);
+                    event.accepted = true;
+                }
+
+                Keys.onEscapePressed: function(event) {
+                    root.hide();
                     event.accepted = true;
                 }
 

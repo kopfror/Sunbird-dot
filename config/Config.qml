@@ -111,6 +111,7 @@ Singleton {
             id: adapter
 
             property JsonObject general: JsonObject {
+                property bool welcomeAtLogin: true     // the welcome / shortcuts page opens once at each login
                 property bool clock24h: true
                 property bool clockSeconds: false
                 property string dateFormat: "ddd d MMM"
@@ -170,6 +171,8 @@ Singleton {
                 // author right of it). quotesEvery = pause in minutes.
                 property bool quotes: true
                 property int quotesEvery: 5
+                // Quotes language: "en", "ar" or "both"
+                property string quotesLang: "en"
             }
 
             // Dashboard (Super+D).
@@ -272,6 +275,7 @@ Singleton {
                 property real audioStep: 0.05
                 // Microphone (Settings > Audio): the clean one is EasyEffects' "Sunbird-mic" (extras/easyeffects);
                 // micName = the real microphone behind it (node name; "" = the one in use)
+                property bool preferCable: true       // Wi-Fi disconnects while a cable is in (scripts/net-prefer-cable.py)
                 property bool cleanMic: true
                 property string micName: ""
                 property real brightnessStep: 0.05

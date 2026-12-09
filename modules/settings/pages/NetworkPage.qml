@@ -1,8 +1,10 @@
 import QtQuick 2.15
 import QtQuick.Layouts
+import Quickshell
 import Quickshell.Io
 import Quickshell.Networking as QsNet
 import qs.services
+import qs.config
 import "../components"
 
 ColumnLayout {
@@ -318,11 +320,100 @@ ColumnLayout {
         SettingRow {
             icon: "wifi"
             title: "Wi-Fi"
-            description: "Scan and connect to wireless local area networks"
+            description: "Connect to wireless networks"
             showDivider: true
             Toggle {
                 checked: Network.wifiEnabled
                 onClicked: Network.toggleWifi()
+            }
+        }
+
+        // Wi-Fi power saving, per saved Wi-Fi network (NetworkManager: 2 = off, 3 = on); off by Sunbird's advice:
+        // with it on the connection paused and jumped (delays up to hundreds of ms)
+        SettingRow {
+            id: psRow
+            property bool on: false
+            icon: "battery_saver"
+            title: "Power saving (saved networks)"
+            description: "Saves battery, but Wi-Fi can lag. Off is smoother."
+            showDivider: true
+            Component.onCompleted: psRead.running = true
+            Process {
+                id: psRead
+                // The connected Wi-Fi network's value; when not connected, the most common one.
+                command: ["sh", "-c", "a=$(nmcli -t -f UUID,TYPE connection show --active | awk -F: '$2==\"802-11-wireless\"{print $1; exit}'); if [ -n \"$a\" ]; then nmcli -g 802-11-wireless.powersave connection show $a; else for c in $(nmcli -t -f UUID,TYPE connection show | awk -F: '$2==\"802-11-wireless\"{print $1}'); do nmcli -g 802-11-wireless.powersave connection show $c; done | sort | uniq -c | sort -rn | head -1; fi"]
+                stdout: StdioCollector {
+                    onStreamFinished: psRow.on = !/disable/.test(this.text)
+                }
+            }
+            Process {
+                id: psSet
+                onExited: psRead.running = true
+            }
+            Toggle {
+                checked: psRow.on
+                onClicked: {
+                    const v = psRow.on ? "2" : "3";
+                    psSet.command = ["sh", "-c", "for c in $(nmcli -t -f UUID,TYPE connection show | awk -F: '$2==\"802-11-wireless\"{print $1}'); do nmcli connection modify $c 802-11-wireless.powersave " + v + "; done; for d in $(nmcli -t -f DEVICE,TYPE device | awk -F: '$2==\"wifi\"{print $1}'); do nmcli device reapply $d; done; true"];
+                    psSet.running = true;
+                }
+            }
+        }
+
+        // While a cable is plugged in, Wi-Fi's connection is dropped (both on the same network made it jump)
+        SettingRow {
+            icon: "cable"
+            title: "Prefer Ethernet"
+            description: "Wi-Fi turns off while a cable is plugged in"
+            showDivider: true
+            Process { id: wifiBack }
+            Toggle {
+                checked: Config.services.preferCable !== false
+                onClicked: {
+                    const on = Config.services.preferCable === false;
+                    Config.set("services.preferCable", on);
+                    if (!on) {                  // off: Wi-Fi back at once
+                        wifiBack.command = ["sh", "-c", "for d in $(nmcli -t -f DEVICE,TYPE,STATE device | awk -F: '$2==\"wifi\" && $3==\"disconnected\"{print $1}'); do nmcli device connect $d; done; true"];
+                        wifiBack.running = true;
+                    }
+                }
+            }
+        }
+
+        // Power saving inside the Wi-Fi card (its driver): several Linux drivers save so eagerly that Wi-Fi pauses and
+        // lags; scripts/wifi-card-power.sh knows the option for each (rtw89, rtw88, iwlwifi, mt7921/7925, ath9k, rtlwifi)
+        SettingRow {
+            id: cardRow
+            property var st: ({ driver: "", supported: false, off: false })
+            visible: st.supported
+            icon: "memory"
+            title: "Power saving (Wi-Fi card)"
+            description: "Saves battery, but Wi-Fi can lag. Needs a restart."
+                + " Card driver: " + st.driver + ". Changing it asks for your password and works after a restart."
+            showDivider: true
+            Component.onCompleted: cardCheck.running = true
+            Process {
+                id: cardCheck
+                command: ["bash", Quickshell.shellDir + "/scripts/wifi-card-power.sh", "status"]
+                stdout: StdioCollector {
+                    onStreamFinished: { try { cardRow.st = JSON.parse(this.text.trim()); } catch (e) {} }
+                }
+            }
+            Process {
+                id: cardSet
+                property string to: "off"
+                command: ["kitty", "--title", "Wi-Fi card power saving", "-e", "sh", "-c",
+                          "bash \"$1\" " + to + "; echo; read -r -p 'Press Enter to close. ' _", "sh",
+                          Quickshell.shellDir + "/scripts/wifi-card-power.sh"]
+                onExited: cardCheck.running = true
+            }
+            Toggle {
+                // the switch shows power saving being ON (like the Wi-Fi power saving row above)
+                checked: !cardRow.st.off
+                onClicked: if (!cardSet.running) {
+                    cardSet.to = cardRow.st.off ? "on" : "off";
+                    cardSet.running = true;
+                }
             }
         }
     }
@@ -376,7 +467,7 @@ ColumnLayout {
         SettingRow {
             icon: "numbers"
             title: "Network interface"
-            description: "Active physical adapter interface"
+            description: "The network card in use"
             showDivider: true
             Text {
                 text: Network.interfaceName !== "" ? Network.interfaceName : "—"

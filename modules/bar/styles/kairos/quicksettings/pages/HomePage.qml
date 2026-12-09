@@ -5,6 +5,7 @@ import qs.theme
 import qs.services
 import "../../barkit" as Pill
 import "../kit" as K
+import "../../settings" as S
 import "../.." as Kairos
 
 // The quick-settings home: the two radio tiles, the weather card, the two
@@ -55,7 +56,9 @@ Column {
     readonly property real wxTempC: Kairos.Weather.tempNow
     readonly property bool wxHot: Kairos.Weather.available && page.wxDay && page.wxTempC >= 30
     readonly property bool wxCold: Kairos.Weather.available && page.wxDay && page.wxTempC <= 5
-    readonly property bool wxLocation: true
+    // Settings > Bars > Kairos > Weather location (kairos.json showLocation).
+    S.IslandSettings { id: islandCfg }
+    readonly property bool wxLocation: islandCfg.showLocation
 
     function wxGlyph(code, day) {
         if (code < 0) return "wx-unknown";

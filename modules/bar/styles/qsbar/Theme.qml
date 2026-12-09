@@ -3004,6 +3004,33 @@ Singleton {
 
     Process { id: widgetSaveProc }
 
+    // Settings > Bars > QS Bar rewrites the cache file from outside. Take its
+    // four fields (workspace style, bar shape, border, animation) as they change,
+    // so they apply at once and a later saveWidgets() keeps them.
+    FileView {
+        id: widgetCacheWatch
+        path: theme.widgetsCachePath
+        watchChanges: true
+        printErrors: false
+        onFileChanged: widgetCacheWatch.reload()
+        onLoaded: if (theme._widgetsLoaded) theme.applyExternalWidgetCache(widgetCacheWatch.text())
+    }
+    function applyExternalWidgetCache(text) {
+        var parts = String(text || "").trim().split(/\s+/)
+        var ws = (parts.length >= 5 && (parts[4] === "5" || parts[4] === "active" || parts[4] === "10")) ? 4 : 5
+        if (parts.length <= ws + 45) return   // half-written or old layout: leave as is
+        var wss = parts[ws + 8]
+        if (wss === "numbers" || wss === "magic" || wss === "kanji"
+                || wss === "rings" || wss === "aurora" || wss === "default")
+            if (workspaceStyle !== wss) workspaceStyle = wss
+        if (barShellStyleValid(parts[ws + 42]) && barShellStyle !== parts[ws + 42])
+            barShellStyle = parts[ws + 42]
+        var be = parts[ws + 43] !== "0"
+        if (barBorderEnabled !== be) barBorderEnabled = be
+        var ba = parseInt(parts[ws + 45], 10)
+        if (isFinite(ba) && ba >= 0 && ba <= 8 && barAnim !== ba) barAnim = ba
+    }
+
     // Persist widget visibility to shell.json .qsbar.widgets, the store Bar Studio
     // writes and applyStudioSettings applies on every load. Without this, a
     // control-center toggle only reached the local cache and was overridden by a

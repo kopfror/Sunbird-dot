@@ -15,6 +15,9 @@ import QtQuick.Layouts
 import Quickshell
 import Quickshell.Wayland
 import Quickshell.Hyprland
+import Quickshell.Widgets
+import Quickshell.Io
+import qs.config
 import qs.theme
 import qs.services
 import qs.components
@@ -25,7 +28,27 @@ Scope {
     required property ShellScreen screen
     property bool open: false
 
+    // false: Wi-Fi, Bluetooth, volume...; true: the volume of each app (the button beside the volume)
+    property bool appsView: false
+    // Game mode (scripts/game-mode.sh): read when the panel opens and after each switch
+    property bool gameOn: false
+    onOpenChanged: if (open) gameCheck.running = true
+
+    Process {
+        id: gameCheck
+        command: [Quickshell.shellDir + "/scripts/game-mode.sh", "status"]
+        stdout: StdioCollector {
+            onStreamFinished: root.gameOn = text.trim() === "true"
+        }
+    }
+    Process {
+        id: gameRun
+        command: [Quickshell.shellDir + "/scripts/game-mode.sh", "toggle"]
+        onExited: gameCheck.running = true
+    }
+
     function toggle(): void {
+        root.appsView = false;
         root.open = !root.open;
     }
 
@@ -66,13 +89,13 @@ Scope {
             Item {
                 anchors.fill: parent
                 focus: true
-                Keys.onEscapePressed: root.close()
+                Keys.onEscapePressed: root.appsView ? (root.appsView = false) : root.close()
 
                 StyledRect {
                     id: card
 
                     width: parent.width
-                    implicitHeight: contentCol.implicitHeight + Tokens.padding.lg * 2
+                    implicitHeight: (root.appsView ? appsCol.implicitHeight : contentCol.implicitHeight) + Tokens.padding.lg * 2
                     color: Theme.alpha(Theme.surface, 0.94)
                     radius: Tokens.rounding.lg
                     border.width: 1
@@ -103,6 +126,7 @@ Scope {
 
                     ColumnLayout {
                         id: contentCol
+                        visible: !root.appsView
 
                         anchors.left: parent.left
                         anchors.right: parent.right
@@ -148,6 +172,21 @@ Scope {
                                     : "On"
                             checked: Bluetooth.powered
                             onToggled: Bluetooth.togglePowered()
+                        }
+
+                        // 3. Game mode: notifications and effects off; everything back when off
+                        ToggleRow {
+                            icon: "sports_esports"
+                            iconColor: root.gameOn ? Theme.primary : Theme.onSurfaceVariant
+                            title: "Game mode"
+                            subtitle: root.gameOn ? "On: no alerts or effects" : "Off"
+                            checked: root.gameOn
+                            onToggled: {
+                                if (gameRun.running)
+                                    return;
+                                root.gameOn = !root.gameOn;
+                                gameRun.running = true;
+                            }
                         }
 
                         Rectangle {
@@ -203,6 +242,31 @@ Scope {
                                 color: Theme.onSurfaceVariant
                                 text: Audio.muted ? "Muted" : `${Math.round(Audio.volume * 100)}%`
                             }
+
+                            // The volume of each app
+                            StyledRect {
+                                implicitWidth: 28
+                                implicitHeight: 28
+                                radius: Tokens.rounding.full
+                                color: appsMouse.containsMouse
+                                    ? Theme.layer(Theme.surfaceContainerHigh, Theme.onSurface, 0.08)
+                                    : "transparent"
+
+                                MaterialIcon {
+                                    anchors.centerIn: parent
+                                    size: Tokens.font.size.icon
+                                    icon: "tune"
+                                    color: Theme.onSurface
+                                }
+
+                                MouseArea {
+                                    id: appsMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.appsView = true
+                                }
+                            }
                         }
 
                         // 4. Brightness row (only if available)
@@ -238,6 +302,35 @@ Scope {
                                 font.pixelSize: Tokens.font.size.small
                                 color: Theme.onSurfaceVariant
                                 text: `${Brightness.percent}%`
+                            }
+
+                            // Night light on/off (Settings > Display has its time and warmth). As wide as the
+                            // volume row's app-volume button, so both sliders are the same length (user)
+                            StyledRect {
+                                implicitWidth: 28
+                                implicitHeight: 28
+                                radius: Tokens.rounding.full
+                                color: Config.display.nightLight
+                                    ? Theme.alpha(Theme.primary, 0.18)
+                                    : nightMouse.containsMouse
+                                        ? Theme.layer(Theme.surfaceContainerHigh, Theme.onSurface, 0.08)
+                                        : "transparent"
+
+                                MaterialIcon {
+                                    anchors.centerIn: parent
+                                    size: Tokens.font.size.icon
+                                    icon: "nightlight"
+                                    fill: Config.display.nightLight ? 1 : 0
+                                    color: Config.display.nightLight ? Theme.primary : Theme.onSurface
+                                }
+
+                                MouseArea {
+                                    id: nightMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: Config.set("display.nightLight", !Config.display.nightLight)
+                                }
                             }
                         }
 
@@ -326,6 +419,175 @@ Scope {
                                 onClicked: {
                                     Quickshell.execDetached(["qs", "-c", "sunbird", "ipc", "call", "settings", "open"]);
                                     root.close();
+                                }
+                            }
+                        }
+                    }
+
+                    // ---- The volume of each app (opened from the button beside the volume) ----
+                    ColumnLayout {
+                        id: appsCol
+
+                        visible: root.appsView
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
+                        anchors.margins: Tokens.padding.lg
+                        spacing: Tokens.spacing.md
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: Tokens.spacing.sm
+
+                            StyledRect {
+                                implicitWidth: 28
+                                implicitHeight: 28
+                                radius: Tokens.rounding.full
+                                color: backMouse.containsMouse
+                                    ? Theme.layer(Theme.surfaceContainerHigh, Theme.onSurface, 0.08)
+                                    : "transparent"
+
+                                MaterialIcon {
+                                    anchors.centerIn: parent
+                                    size: Tokens.font.size.icon
+                                    icon: "arrow_back"
+                                    color: Theme.onSurface
+                                }
+
+                                MouseArea {
+                                    id: backMouse
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: root.appsView = false
+                                }
+                            }
+
+                            StyledText {
+                                Layout.fillWidth: true
+                                text: "App volume"
+                                font.pixelSize: Tokens.font.size.body
+                                font.weight: Tokens.font.weight.medium
+                                color: Theme.onSurface
+                            }
+                        }
+
+                        StyledText {
+                            visible: Audio.streams.length === 0
+                            Layout.fillWidth: true
+                            Layout.topMargin: Tokens.spacing.sm
+                            Layout.bottomMargin: Tokens.spacing.sm
+                            horizontalAlignment: Text.AlignHCenter
+                            text: "No app is playing sound"
+                            font.pixelSize: Tokens.font.size.small
+                            color: Theme.onSurfaceVariant
+                        }
+
+                        Repeater {
+                            // One row per app: a browser playing in several tabs has several streams
+                            model: {
+                                const groups = [];
+                                for (const n of Audio.streams) {
+                                    const p = n.properties || {};
+                                    const key = p["application.name"] || p["application.process.binary"] || n.name || "app";
+                                    let g = groups.find(x => x.key === key);
+                                    if (!g) {
+                                        g = { key: key, iconName: p["application.icon_name"] || p["application.process.binary"] || key, nodes: [] };
+                                        groups.push(g);
+                                    }
+                                    g.nodes.push(n);
+                                }
+                                return groups;
+                            }
+
+                            RowLayout {
+                                id: appRow
+
+                                required property var modelData
+                                readonly property var nodes: appRow.modelData.nodes
+                                readonly property real vol: {
+                                    let v = 0;
+                                    for (const n of appRow.nodes)
+                                        v = Math.max(v, n.audio ? n.audio.volume : 1);
+                                    return v;
+                                }
+                                readonly property bool silent: appRow.nodes.every(n => n.audio && n.audio.muted)
+                                readonly property string iconSource: {
+                                    const name = appRow.modelData.iconName;
+                                    void DesktopEntries.applications.values;
+                                    if (Quickshell.iconPath(name, true) !== "")
+                                        return Quickshell.iconPath(name, true);
+                                    const entry = DesktopEntries.heuristicLookup(appRow.modelData.key);
+                                    const icon = entry && entry.icon ? entry.icon : "";
+                                    return icon.startsWith("/") ? "file://" + icon : (icon ? Quickshell.iconPath(icon, true) : "");
+                                }
+                                function setAll(v: real): void {
+                                    for (const n of appRow.nodes)
+                                        Audio.setNodeVolume(n, Math.max(0, Math.min(1, v)));
+                                }
+
+                                Layout.fillWidth: true
+                                spacing: Tokens.spacing.sm
+
+                                // The app's icon: click to mute or unmute it
+                                StyledRect {
+                                    implicitWidth: 28
+                                    implicitHeight: 28
+                                    radius: Tokens.rounding.full
+                                    color: appMute.containsMouse
+                                        ? Theme.layer(Theme.surfaceContainerHigh, Theme.onSurface, 0.08)
+                                        : "transparent"
+
+                                    IconImage {
+                                        visible: appRow.iconSource !== ""
+                                        anchors.centerIn: parent
+                                        implicitSize: 22
+                                        source: appRow.iconSource
+                                        opacity: appRow.silent ? 0.35 : 1
+                                    }
+                                    MaterialIcon {
+                                        visible: appRow.iconSource === ""
+                                        anchors.centerIn: parent
+                                        size: Tokens.font.size.icon
+                                        icon: "music_note"
+                                        color: appRow.silent ? Theme.alpha(Theme.onSurface, 0.35) : Theme.onSurface
+                                    }
+                                    MaterialIcon {           // a small crossed speaker over a muted app
+                                        visible: appRow.silent
+                                        anchors.right: parent.right
+                                        anchors.bottom: parent.bottom
+                                        size: 12
+                                        icon: "volume_off"
+                                        color: Theme.onSurface
+                                    }
+
+                                    MouseArea {
+                                        id: appMute
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: {
+                                            const m = !appRow.silent;
+                                            for (const n of appRow.nodes)
+                                                Audio.setNodeMuted(n, m);
+                                        }
+                                    }
+                                }
+
+                                QuickSlider {
+                                    Layout.fillWidth: true
+                                    value: Math.max(0, Math.min(1, appRow.vol))
+                                    muted: appRow.silent
+                                    onMoved: v => appRow.setAll(v)
+                                    onWheelStep: dir => appRow.setAll(appRow.vol + dir * Audio.step)
+                                }
+
+                                StyledText {
+                                    Layout.preferredWidth: 40
+                                    horizontalAlignment: Text.AlignRight
+                                    font.pixelSize: Tokens.font.size.small
+                                    color: Theme.onSurfaceVariant
+                                    text: appRow.silent ? "Muted" : `${Math.round(appRow.vol * 100)}%`
                                 }
                             }
                         }

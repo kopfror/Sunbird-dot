@@ -225,20 +225,6 @@ Scope {
                 }
             }
 
-            // Rotating quotes in the free spaces beside the clock (user).
-            // Loaded only while quotes are on (memory).
-            Loader {
-                anchors.fill: parent
-                active: Config.bar.quotes
-
-                sourceComponent: C.QuoteTicker {
-                    leftStart: leftRow.x + leftRow.width + 20
-                    leftEnd: centreRow.x - 20
-                    rightStart: centreRow.x + centreRow.width + 20
-                    rightEnd: rightRow.x - 20
-                }
-            }
-
             Row {
                 id: rightRow
 
@@ -254,7 +240,7 @@ Scope {
                     anchors.verticalCenter: parent.verticalCenter
                 }
 
-                // Mic / camera in use (task 41): docks here while in use.
+                // Mic / camera (task 41): always shown, red off / green in use (user).
                 C.PrivacyIndicator {
                     anchors.verticalCenter: parent.verticalCenter
                 }
@@ -351,5 +337,48 @@ Scope {
         id: quickSettings
 
         screen: root.screen
+    }
+
+    // Rotating quotes in the free spaces beside the clock (user), in their own small window above the top bar:
+    // their motes move all the time, and in the bar's window (the whole screen, the L shape) every step redrew the
+    // whole screen (2026-12-09: ~half the shell's and much of Hyprland's idle use). Click-through; loaded only while
+    // quotes are on (memory). Same x as the top bar (both start at the screen's left edge).
+    PanelWindow {
+        id: quotesWindow
+
+        screen: root.screen
+        // shown after the bar: a layer shown later sits above it (shown together it ended up under the bar)
+        property bool afterBar: false
+        visible: Config.bar.quotes && afterBar
+
+        Timer {
+            interval: 500
+            running: true
+            onTriggered: quotesWindow.afterBar = true
+        }
+        anchors {
+            top: true
+            left: true
+            right: true
+        }
+        implicitHeight: Tokens.bar.height
+        exclusionMode: ExclusionMode.Ignore
+        mask: Region {}
+        color: "transparent"
+        WlrLayershell.layer: WlrLayer.Top
+        WlrLayershell.namespace: "sunbird-bar-quotes"
+        WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
+
+        Loader {
+            anchors.fill: parent
+            active: Config.bar.quotes
+
+            sourceComponent: C.QuoteTicker {
+                leftStart: leftRow.x + leftRow.width + 20
+                leftEnd: centreRow.x - 20
+                rightStart: centreRow.x + centreRow.width + 20
+                rightEnd: rightRow.x - 20
+            }
+        }
     }
 }

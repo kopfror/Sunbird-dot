@@ -17,6 +17,8 @@ local M = {}
 M.shell_cmd = "qs -c sunbird"
 
 M.autostart = {
+    -- Several monitors: pointer and focus start on the laptop's own screen
+    "python3 " .. os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/cursor-home.py",
     -- Polkit authentication agent
     "/usr/lib/hyprpolkitagent/hyprpolkitagent",
     -- Clipboard history (text and images). It is wiped when the session ends
@@ -42,6 +44,14 @@ M.autostart = {
     -- Its mic becomes the main one only when the main one is still the built-in/plugged-in microphone itself, and
     -- not when "Clean microphone" is off in Settings > Audio (then its effects are bypassed).
     "sh -c 'command -v easyeffects >/dev/null || exit 0; easyeffects --service-mode -w & sleep 6; easyeffects -l Sunbird-mic; [ \"$(jq -r .services.cleanMic ~/.config/sunbird/config.json 2>/dev/null)\" = false ] && exec easyeffects -b 1; sleep 2; case $(pactl get-default-source) in alsa_input.*) pactl set-default-source easyeffects_source;; esac'",
+    -- Game mode does not outlive a restart: if it was on, everything goes back as it was (user, 2026-12-09)
+    os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/game-mode.sh login",
+    -- The laptop screen at 60 Hz on battery, its usual rate on the charger (waits for plug/unplug, no polling)
+    os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/refresh-on-power.sh",
+    -- Bluetooth pairing helper: shows the code when a phone or keyboard asks for one (Settings > Bluetooth)
+    "python3 " .. os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/bt-agent.py",
+    -- Prefer the cable: Wi-Fi disconnects while an Ethernet cable is in (Settings > Network)
+    "python3 " .. os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/net-prefer-cable.py",
     -- The shell
     M.shell_cmd,
     -- Lid and power button follow Settings > Power
@@ -123,7 +133,7 @@ hl.bind("SUPER + ALT + S",   hl.dsp.exec_cmd(shot .. " region"))
 -- Print (whole-screen shot) removed at the user's request, 2026-11-17.
 
 -- ---- reload the shell -------------------------------------------------------
--- Super+R restarts Sunbird (qs) so code/config changes show up.
+-- Super+R reloads Sunbird in place (restarts it only when it is stuck).
 hl.bind("SUPER + R", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/reload-shell.sh"))
 
 -- ---- lid and power button (Settings > Power) ---------------------------------
@@ -139,15 +149,10 @@ hl.bind("SUPER + W",         hl.dsp.exec_cmd(wall .. " ui"))
 hl.bind("SUPER + SHIFT + W", hl.dsp.exec_cmd(wall .. " random"))
 
 -- ---- settings app (modules/settings) -----------------------------------------
-hl.bind("SUPER + I", hl.dsp.exec_cmd(M.shell_cmd .. " ipc call settings toggle"))
-
--- Settings opens floating at its implicit size (1100x720), centred, and can be resized by its edges.
-hl.window_rule({
-    name   = "sunbird-settings",
-    match  = { title = "^Sunbird Settings$" },
-    float  = true,
-    center = true,
-})
+-- Settings is its own app (settings.qml); the script starts it or calls it
+hl.bind("SUPER + I", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/settings.sh toggle"))
+-- The welcome page with the desktop's shortcuts (modules/welcome)
+hl.bind("SUPER + slash", hl.dsp.exec_cmd(M.shell_cmd .. " ipc call welcome toggle"))
 
 -- ---- window resize (grabbing edges/corners) ---------------------------------
 -- Settings > Windows can override resize_on_border and extend_border_grab_area.
@@ -251,6 +256,16 @@ end
 
 hl.bind("SUPER + G",         group_focused)
 hl.bind("SUPER + SHIFT + G", group_all)
+-- Settings opens floating at its implicit size (1100x720), centred, and can be resized by its edges.
+hl.window_rule({
+    name   = "sunbird-settings",
+    match  = { title = "^Sunbird Settings$" },
+    float  = true,
+    center = true,
+})
+
+-- game mode: everything for the game (scripts/game-mode.sh); again to put everything back
+hl.bind("SUPER + ALT + G", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/game-mode.sh toggle"))
 hl.bind("SUPER + S",         ungroup_focused)
 hl.bind("SUPER + A",         ungroup_all)
 -- Group tabs moved to Super+Alt+Tab: Super+Tab is the workspace overview.

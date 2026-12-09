@@ -1,7 +1,7 @@
 import QtQuick 2.15
 import QtQuick.Layouts
 import qs.config
-import qs.services
+import Quickshell.Io
 import "../components"
 
 ColumnLayout {
@@ -11,16 +11,24 @@ ColumnLayout {
 
     property var settings: null
 
-    // Apps seen in the notification history, for muting.
-    readonly property var seenApps: {
-        const out = [];
-        for (let i = 0; i < Notifications.history.count; i++) {
-            const a = Notifications.history.get(i).appName;
-            if (a && out.indexOf(a) === -1) out.push(a);
+    // Apps seen in the notification history, for muting. Asked from the shell, which keeps the
+    // history (Settings is its own app; a notification list of its own would fight the shell's).
+    property var seenApps: []
+    Process {
+        running: true
+        command: ["qs", "-c", "sunbird", "ipc", "call", "sunbird", "notificationApps"]
+        stdout: StdioCollector {
+            onStreamFinished: {
+                try { root.seenApps = JSON.parse(text); }
+                catch (e) { root.seenApps = []; }
+            }
         }
-        return out.sort();
     }
     readonly property var muted: Config.notifications.mutedApps || []
+    // With the Sunbird bar, normal notifications show in the bar; popups are
+    // only for important ones (critical or with buttons).
+    readonly property bool sunbirdBar: (Config.bar.style || "sunbird") === "sunbird"
+    readonly property string barNote: "For important popups; others show in the bar"
 
     Text {
         text: "Notifications"
@@ -40,7 +48,7 @@ ColumnLayout {
         SettingRow {
             icon: "align_horizontal_right"
             title: "Screen position"
-            description: "Screen corner where notification popups appear"
+            description: root.sunbirdBar ? root.barNote : "Screen corner where notification popups appear"
             Segmented {
                 readonly property var keys: ["top-left", "top-right", "bottom-left", "bottom-right"]
                 options: ["Top left", "Top right", "Bottom left", "Bottom right"]
@@ -52,7 +60,7 @@ ColumnLayout {
         SettingRow {
             icon: "timer"
             title: "Display duration"
-            description: "How long notification popups stay on screen"
+            description: root.sunbirdBar ? root.barNote : "How long notification popups stay on screen"
             showDivider: true
             Dropdown {
                 options: ["3 seconds", "5 seconds", "6 seconds", "8 seconds", "12 seconds"]
@@ -68,7 +76,7 @@ ColumnLayout {
         SettingRow {
             icon: "format_list_numbered"
             title: "Maximum visible"
-            description: "Maximum notification popups shown at once"
+            description: root.sunbirdBar ? root.barNote : "Maximum notification popups shown at once"
             showDivider: true
             Segmented {
                 readonly property var counts: [3, 5, 8]
@@ -112,7 +120,7 @@ ColumnLayout {
 
     // ── Privacy & Sound ────────────────────────
     SectionLabel {
-        text: "Privacy & sound"
+        text: "Sounds & muted apps"
         Layout.topMargin: 4
     }
 

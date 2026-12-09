@@ -67,14 +67,23 @@ Item {
     // Sunrise glow strength: peaks while the bird is over the clock.
     readonly property real sun: flying ? Math.exp(-Math.pow((birdX - clockX) / 70, 2)) : 0
 
+    // Config.bar.quotesLang: "en", "ar" or "both" (each quote has l: "en" | "ar")
+    readonly property var shown: {
+        const lang = Config.bar.quotesLang || "en";
+        return lang === "both" ? quotes : quotes.filter(q => (q.l || "en") === lang);
+    }
+    readonly property bool arabic: /[\u0600-\u06FF]/.test(quoteText)
+    onShownChanged: pick()
+
     function pick(): void {
-        if (quotes.length === 0)
+        const list = shown;
+        if (list.length === 0)
             return;
-        let i = Math.floor(Math.random() * quotes.length);
-        if (quotes.length > 1 && quotes[i].t === quoteText)
-            i = (i + 1) % quotes.length;
-        quoteText = quotes[i].t;
-        quoteAuthor = quotes[i].a;
+        let i = Math.floor(Math.random() * list.length);
+        if (list.length > 1 && list[i].t === quoteText)
+            i = (i + 1) % list.length;
+        quoteText = list[i].t;
+        quoteAuthor = list[i].a;
     }
 
     FileView {
@@ -88,12 +97,13 @@ Item {
         }
     }
 
-    NumberAnimation on t {
+    // The motes move 30 times a second (the user's choice, 2026-12-09), not with every screen frame (144 Hz): the
+    // slow drift looks almost the same, and the bar (and Hyprland under it) redraws far less while nothing else happens
+    Timer {
+        interval: 33
         running: root.active
-        from: 0
-        to: 1
-        duration: 9000
-        loops: Animation.Infinite
+        repeat: true
+        onTriggered: root.t = (root.t + 33 / 9000) % 1
     }
 
     NumberAnimation {
@@ -218,8 +228,8 @@ Item {
             horizontalAlignment: Text.AlignHCenter
             color: Theme.onSurfaceVariant
             font.pixelSize: Tokens.font.size.small
-            font.italic: true
-            font.letterSpacing: Math.abs(root.drift) * 2.5
+            font.italic: !root.arabic
+            font.letterSpacing: root.arabic ? 0 : Math.abs(root.drift) * 2.5
             elide: Text.ElideRight
             opacity: 1 - Math.abs(root.drift)
         }
@@ -240,7 +250,7 @@ Item {
             color: Theme.alpha(Theme.onSurfaceVariant, 0.8)
             font.pixelSize: Tokens.font.size.small
             font.weight: Font.Medium
-            font.letterSpacing: Math.abs(root.drift) * 2.5
+            font.letterSpacing: root.arabic ? 0 : Math.abs(root.drift) * 2.5
             elide: Text.ElideRight
             opacity: 1 - Math.abs(root.drift)
         }

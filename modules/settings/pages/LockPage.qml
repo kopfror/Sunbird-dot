@@ -41,14 +41,14 @@ ColumnLayout {
 
     // ── Idle Timeouts ──────────────────────────
     SectionLabel {
-        text: "Idle timeouts"
+        text: "Inactivity"
     }
 
     Card {
         SettingRow {
             icon: "brightness_low"
-            title: "Dim screen after"
-            description: "Reduce backlight intensity when no input is detected"
+            title: "Dim the screen"
+            description: "After this long without using the mouse or keyboard"
             TimeChoice {
                 key: "dimAfter"
                 seconds: [60, 120, 300, 600, 0]
@@ -58,8 +58,8 @@ ColumnLayout {
 
         SettingRow {
             icon: "lock_clock"
-            title: "Lock session after"
-            description: "Protect session and require authentication to resume"
+            title: "Lock the screen"
+            description: "After this long away; your password opens it again"
             showDivider: true
             TimeChoice {
                 key: "lockAfter"
@@ -70,8 +70,8 @@ ColumnLayout {
 
         SettingRow {
             icon: "power_settings_new"
-            title: "Turn off screen after"
-            description: "Turn off displays to save power"
+            title: "Turn off the screen"
+            description: "After this long away, to save power"
             showDivider: true
             TimeChoice {
                 key: "screenOffAfter"
@@ -82,8 +82,8 @@ ColumnLayout {
 
         SettingRow {
             icon: "bedtime"
-            title: "Sleep system after"
-            description: "Suspend to RAM after prolonged inactivity"
+            title: "Put the computer to sleep"
+            description: "After this long away"
             showDivider: true
             TimeChoice {
                 key: "sleepAfter"
@@ -95,7 +95,7 @@ ColumnLayout {
 
     // ── Security Behaviour ─────────────────────
     SectionLabel {
-        text: "Security behaviour"
+        text: "Security"
         Layout.topMargin: 4
     }
 
@@ -103,7 +103,7 @@ ColumnLayout {
         SettingRow {
             icon: "security"
             title: "Lock on sleep"
-            description: "Lock the session before the system goes to sleep"
+            description: "Lock the screen before the computer sleeps"
             Toggle {
                 checked: Config.lock.lockOnSleep
                 onToggled: function(c) { root.settings.change("lock.lockOnSleep", c); }
@@ -113,7 +113,7 @@ ColumnLayout {
 
     // ── Lock Screen Appearance ─────────────────
     SectionLabel {
-        text: "Lock screen appearance"
+        text: "Lock screen look"
         Layout.topMargin: 4
     }
 

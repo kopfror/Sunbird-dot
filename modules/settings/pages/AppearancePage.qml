@@ -21,6 +21,12 @@ ColumnLayout {
         command: ["python3", root.paletteScript, "list"]
         stdout: StdioCollector { onStreamFinished: { try { root.palettes = JSON.parse(this.text); } catch (e) {} } }
     }
+    // A named theme wins over mode, accent and wallpaper (apply-colors.sh),
+    // so choosing one of those drops the theme.
+    function clearPalette(): void {
+        if ((Config.appearance.palette || "") !== "")
+            root.settings.change("appearance.palette", "");
+    }
     readonly property var accents: ["#9e9e9e", "#5c6bc0", "#7e57c2", "#26a69a", "#ffa726", "#ef5350"]
     property var themes: ({ icons: [], cursors: [] })
     Process {
@@ -42,7 +48,7 @@ ColumnLayout {
 
     // ── Theme ──────────────────────────────────
     SectionLabel {
-        text: "Theme"
+        text: "Colours"
     }
 
     Card {
@@ -55,6 +61,7 @@ ColumnLayout {
                 currentIndex: Config.appearance.mode === "light" ? 1 : 0
                 onSelected: function(idx, opt) {
                     root.settings.change("appearance.mode", opt.toLowerCase());
+                    root.clearPalette();
                 }
             }
         }
@@ -65,8 +72,11 @@ ColumnLayout {
             description: "Generate shell colours from the current wallpaper"
             showDivider: true
             Toggle {
-                checked: Config.appearance.accent === ""
-                onToggled: function(c) { root.settings.change("appearance.accent", c ? "" : root.accents[1]); }
+                checked: Config.appearance.accent === "" && ["", "wallpaper"].indexOf(Config.appearance.palette || "") >= 0
+                onToggled: function(c) {
+                    root.settings.change("appearance.accent", c ? "" : root.accents[1]);
+                    root.clearPalette();
+                }
             }
         }
 
@@ -100,7 +110,10 @@ ColumnLayout {
                         MouseArea {
                             anchors.fill: parent
                             cursorShape: Qt.PointingHandCursor
-                            onClicked: root.settings.change("appearance.accent", modelData)
+                            onClicked: {
+                                root.settings.change("appearance.accent", modelData);
+                                root.clearPalette();
+                            }
                         }
                     }
                 }
@@ -110,7 +123,7 @@ ColumnLayout {
 
     // ── Colour themes ─────────────────────────────
     SectionLabel {
-        text: "Colour theme"
+        text: "Colour presets"
         Layout.topMargin: 4
     }
 
@@ -197,8 +210,8 @@ ColumnLayout {
     Card {
         SettingRow {
             icon: "blur_on"
-            title: "Liquid-glass opacity"
-            description: "Opacity of the hyprglass window effect"
+            title: "Glass effect strength"
+            description: "How see-through the glass effect is"
             HyprSlider {
                 settings: root.settings
                 path: "plugin:hyprglass:glass_opacity"
@@ -211,20 +224,6 @@ ColumnLayout {
             }
         }
 
-        SettingRow {
-            icon: "rounded_corner"
-            title: "Window corner rounding"
-            description: "Roundness of window corners"
-            showDivider: true
-            HyprSlider {
-                settings: root.settings
-                path: "decoration:rounding"
-                fallback: 15
-                minimumValue: 0
-                maximumValue: 32
-                unit: "px"
-            }
-        }
     }
 
     // ── Typography ─────────────────────────────
@@ -296,7 +295,7 @@ ColumnLayout {
         SettingRow {
             icon: "near_me"
             title: "Cursor theme"
-            description: "Pointer design style"
+            description: "Pointer look"
             showDivider: true
             Dropdown {
                 options: root.themes.cursors.length ? root.themes.cursors : [Config.appearance.cursorTheme]
@@ -308,7 +307,7 @@ ColumnLayout {
         SettingRow {
             icon: "pan_tool_alt"
             title: "Cursor size"
-            description: "Pointer display dimensions"
+            description: "Pointer size"
             showDivider: true
             Segmented {
                 readonly property var sizes: [24, 32, 48]

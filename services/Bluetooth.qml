@@ -32,8 +32,18 @@ Singleton {
         if (adapter)
             adapter.enabled = on;
     }
-    onAdapterChanged: if (adapter) adapter.enabled = Config.services.bluetoothOn
-    Component.onCompleted: if (adapter) adapter.enabled = Config.services.bluetoothOn
+    // Only once config.json is read: before that bluetoothOn is the default (off). The Settings app
+    // is its own process and may reach this before its copy of the file is loaded.
+    function _applyRemembered(): void {
+        if (adapter && Config.ready)
+            adapter.enabled = Config.services.bluetoothOn;
+    }
+    onAdapterChanged: _applyRemembered()
+    Component.onCompleted: _applyRemembered()
+    Connections {
+        target: Config
+        function onReadyChanged(): void { root._applyRemembered() }
+    }
     function togglePowered(): void {
         setPowered(!powered);
     }
@@ -49,7 +59,10 @@ Singleton {
         device?.disconnect();
     }
     function pair(device: QsBt.BluetoothDevice): void {
-        device?.pair();
+        if (!device)
+            return;
+        device.trusted = true;      // a device you pair yourself may reconnect without asking again
+        device.pair();
     }
     function forget(device: QsBt.BluetoothDevice): void {
         device?.forget();

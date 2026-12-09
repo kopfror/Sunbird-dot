@@ -11,7 +11,7 @@ import "." as Local
 // Idle look:
 //   - soft capsule in Theme.primary tint with a thin glowing edge
 //   - minute ring (or pulsing red dot + timer while screen-recording)
-//   - rolling digits HH:MM, softly blinking colon, letter-spaced AM/PM
+//   - rolling digits HH:MM (:SS when Show seconds is on), softly blinking colon, letter-spaced AM/PM
 //   - tiny 3-bar equalizer next to the time while media plays
 //   - hover: capsule widens and date slides in; click: dashboard
 // Active event:
@@ -29,6 +29,9 @@ Item {
     readonly property string hh: Time.use24h ? Qt.formatDateTime(Time.date, "HH")
                                              : Qt.formatDateTime(Time.date, "h AP").split(" ")[0]
     readonly property string mm: Qt.formatDateTime(Time.date, "mm")
+    // Settings > Date & time > Show seconds (Time ticks every second while it is on).
+    readonly property bool showSeconds: Time.showSeconds
+    readonly property string ss: Qt.formatDateTime(Time.date, "ss")
     readonly property string ap: Qt.formatDateTime(Time.date, "AP")
     readonly property bool hovered: mouse.containsMouse && !events.active
 
@@ -194,6 +197,30 @@ Item {
                         required property int index
 
                         ch: root.mm.charAt(index)
+                        rollNonce: root._rollNonce
+                    }
+                }
+
+                // :SS when Show seconds is on (steady colon, the first one blinks).
+                StyledText {
+                    visible: root.showSeconds
+                    anchors.verticalCenter: parent.verticalCenter
+                    anchors.verticalCenterOffset: -1
+                    leftPadding: 1
+                    rightPadding: 1
+                    text: ":"
+                    color: Theme.primary
+                    font.pixelSize: Tokens.font.size.body + 1
+                    font.weight: Font.Bold
+                }
+
+                Repeater {
+                    model: root.showSeconds ? root.ss.length : 0
+
+                    RollingDigit {
+                        required property int index
+
+                        ch: root.ss.charAt(index)
                         rollNonce: root._rollNonce
                     }
                 }

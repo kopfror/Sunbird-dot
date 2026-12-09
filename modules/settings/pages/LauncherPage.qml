@@ -27,7 +27,7 @@ ColumnLayout {
     Card {
         SettingRow {
             icon: "format_list_numbered"
-            title: "Max results"
+            title: "Visible rows"
             description: "Number of visible app rows before scrolling"
             SliderControl {
                 id: maxResSlider
@@ -88,8 +88,8 @@ ColumnLayout {
     Card {
         SettingRow {
             icon: "width"
-            title: "Card width"
-            description: "Width of the launcher card"
+            title: "Launcher width"
+            description: "How wide the launcher is"
             SliderControl {
                 id: widthSlider
                 minimumValue: 400

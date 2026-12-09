@@ -6,7 +6,7 @@ dir="$HOME/Pictures/Screenshots"
 mkdir -p "$dir"
 file="$dir/$(date +%Y-%m-%d_%H-%M-%S).png"
 case "${1:-region}" in
-    region) geom="$(slurp)" || exit 0; grim -g "$geom" "$file" ;;
+    region) geom="$(slurp </dev/null)" || exit 0; grim -g "$geom" "$file" ;;
     screen) grim "$file" ;;
     *) echo "usage: $0 region|screen" >&2; exit 2 ;;
 esac

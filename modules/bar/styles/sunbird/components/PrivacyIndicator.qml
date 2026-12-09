@@ -9,9 +9,9 @@ import qs.components
 import "." as Local
 
 // Docked privacy indicator for the Sunbird top bar's right row (next to the
-// keyboard layout chip). Shows an amber dot + mic icon while the microphone is
-// in use, and a green dot + camera icon while the camera is in use.
-// Clicking opens a compact popup listing the apps using mic / camera.
+// keyboard layout chip). Mic and camera always show (user): red while off,
+// green while in use. Clicking (while one is in use) opens a compact popup
+// listing the apps using mic / camera.
 Item {
     id: root
 
@@ -42,6 +42,8 @@ Item {
 
     property bool popupOpen: false
     readonly property bool active: micActive || camActive
+    readonly property color micColor: micActive ? Theme.success : Theme.error
+    readonly property color camColor: camActive ? Theme.success : Theme.error
 
     onActiveChanged: {
         if (!active)
@@ -49,24 +51,16 @@ Item {
     }
 
     implicitHeight: Tokens.bar.height - 9
-    implicitWidth: active ? row.implicitWidth + 12 : 0
-    visible: opacity > 0.01
-    opacity: active ? 1 : 0
+    implicitWidth: row.implicitWidth + 12
     clip: true
-
-    Behavior on implicitWidth {
-        NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
-    }
-    Behavior on opacity {
-        NumberAnimation { duration: 200; easing.type: Easing.OutCubic }
-    }
 
     Rectangle {
         anchors.fill: parent
         radius: height / 2
-        color: Theme.alpha(Theme.success, mouse.containsMouse || root.popupOpen ? 0.2 : 0.12)
+        // A plain bubble in the bar's own tones (user); only the icons are red / green.
+        color: Theme.alpha(Theme.onSurface, (mouse.containsMouse && root.active) || root.popupOpen ? 0.12 : 0.06)
         border.width: 1
-        border.color: Theme.alpha(Theme.success, 0.35)
+        border.color: Theme.alpha(Theme.onSurface, 0.14)
     }
 
     Row {
@@ -75,9 +69,8 @@ Item {
         anchors.centerIn: parent
         spacing: 6
 
-        // Microphone badge: glows while you speak, dims when quiet (user).
+        // Microphone badge: dim green while in use and quiet; bright, bigger and haloed while it hears you (user).
         Row {
-            visible: root.micActive
             anchors.verticalCenter: parent.verticalCenter
             spacing: 4
 
@@ -89,42 +82,41 @@ Item {
                 // Soft halo that swells with the voice.
                 Rectangle {
                     anchors.centerIn: parent
-                    width: 6 + 8 * root.micLevel
+                    width: 6 + 12 * root.micLevel
                     height: width
                     radius: width / 2
-                    color: Theme.alpha(Theme.success, 0.35 * root.micLevel)
+                    color: Theme.alpha(Theme.success, 0.55 * root.micLevel)
                 }
 
                 Rectangle {
                     anchors.fill: parent
                     radius: 3
-                    color: Theme.success
-                    opacity: 0.45 + 0.55 * root.micLevel
+                    color: root.micColor
+                    opacity: root.micActive ? 0.45 + 0.55 * root.micLevel : 1
                 }
             }
 
             MaterialIcon {
                 anchors.verticalCenter: parent.verticalCenter
-                icon: "mic"
+                icon: root.micActive ? "mic" : "mic_off"
                 size: Tokens.font.size.body
                 fill: 1
-                color: Theme.success
-                opacity: 0.5 + 0.5 * root.micLevel
+                color: root.micColor
+                opacity: root.micActive ? 0.45 + 0.55 * root.micLevel : 1
+                scale: 1 + 0.25 * root.micLevel
             }
         }
 
-        // Thin divider between mic and camera when both are on (user).
+        // Thin divider between mic and camera (user).
         Rectangle {
-            visible: root.micActive && root.camActive
             anchors.verticalCenter: parent.verticalCenter
             width: 1
             height: 12
-            color: Theme.alpha(Theme.success, 0.45)
+            color: Theme.alpha(Theme.onSurface, 0.25)
         }
 
-        // Camera badge (green/success)
+        // Camera badge: green in use, red off
         Row {
-            visible: root.camActive
             anchors.verticalCenter: parent.verticalCenter
             spacing: 4
 
@@ -133,7 +125,7 @@ Item {
                 width: 6
                 height: 6
                 radius: 3
-                color: Theme.success
+                color: root.camColor
             }
 
             // Video camera with soft rounded corners (user): body + lens.
@@ -146,7 +138,7 @@ Item {
                     width: 11
                     height: 9
                     radius: 3
-                    color: Theme.success
+                    color: root.camColor
                 }
 
                 Rectangle {
@@ -154,7 +146,7 @@ Item {
                     width: 4
                     height: 7
                     radius: 2
-                    color: Theme.success
+                    color: root.camColor
                 }
             }
         }
@@ -165,8 +157,8 @@ Item {
 
         anchors.fill: parent
         hoverEnabled: true
-        cursorShape: Qt.PointingHandCursor
-        onClicked: root.popupOpen = !root.popupOpen
+        cursorShape: root.active ? Qt.PointingHandCursor : Qt.ArrowCursor
+        onClicked: if (root.active) root.popupOpen = !root.popupOpen
     }
 
     LazyLoader {

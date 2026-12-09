@@ -38,7 +38,8 @@ restore=0
 # A chosen accent colour (Settings > Appearance) wins over wallpaper colours.
 [[ "$(cfg .appearance.accent '')" =~ ^#[0-9a-fA-F]{6}$ ]] && colors=0
 # A named colour theme (Settings > Appearance > Colour theme) wins too.
-[[ -n "$(cfg .appearance.palette '')" ]] && colors=0
+pal_cfg="$(cfg .appearance.palette '')"
+[[ -n "$pal_cfg" && "$pal_cfg" != wallpaper ]] && colors=0
 
 while [[ $# -gt 0 ]]; do
     case "$1" in

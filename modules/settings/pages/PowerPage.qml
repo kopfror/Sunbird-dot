@@ -24,6 +24,15 @@ ColumnLayout {
         command: [root.protectScript, "get"]
         stdout: StdioCollector { onStreamFinished: root.protect = text.trim() || "unsupported" }
     }
+    // Hibernate is offered only when logind says this computer can do it
+    // (it needs disk swap and a resume setting).
+    property bool canHibernate: false
+    Process {
+        running: true
+        command: ["busctl", "call", "org.freedesktop.login1", "/org/freedesktop/login1",
+                  "org.freedesktop.login1.Manager", "CanHibernate"]
+        stdout: StdioCollector { onStreamFinished: root.canHibernate = text.indexOf('"yes"') >= 0 }
+    }
     Process {
         id: protectSetter
         stdout: StdioCollector {
@@ -67,7 +76,7 @@ ColumnLayout {
 
     // ── Performance Mode ───────────────────────
     SectionLabel {
-        text: "Performance mode"
+        text: "Power mode"
         Layout.topMargin: 4
     }
 
@@ -130,7 +139,7 @@ ColumnLayout {
 
     // ── Hardware Actions ───────────────────────
     SectionLabel {
-        text: "Hardware actions"
+        text: "Lid & power button"
         Layout.topMargin: 4
     }
 
@@ -138,10 +147,11 @@ ColumnLayout {
         SettingRow {
             icon: "laptop"
             title: "When laptop lid is closed"
-            description: "Action when the laptop lid is closed"
             Dropdown {
-                readonly property var actions: ["suspend", "screen-off", "nothing", "hibernate"]
-                options: ["Suspend / sleep", "Turn off screen", "Do nothing", "Hibernate"]
+                readonly property var actions: root.canHibernate ? ["suspend", "screen-off", "nothing", "hibernate"]
+                                                                 : ["suspend", "screen-off", "nothing"]
+                options: root.canHibernate ? ["Suspend / sleep", "Turn off screen", "Do nothing", "Hibernate"]
+                                           : ["Suspend / sleep", "Turn off screen", "Do nothing"]
                 currentIndex: Math.max(0, actions.indexOf(Config.power.lidAction))
                 onSelected: function(i, opt) { root.settings.change("power.lidAction", actions[i]); }
             }
@@ -150,7 +160,6 @@ ColumnLayout {
         SettingRow {
             icon: "power_settings_new"
             title: "When power button is pressed"
-            description: "Action when the power button is pressed"
             showDivider: true
             Dropdown {
                 readonly property var actions: ["menu", "suspend", "poweroff", "nothing"]

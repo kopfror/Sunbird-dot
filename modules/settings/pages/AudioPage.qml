@@ -40,7 +40,7 @@ ColumnLayout {
 
     // ── Output (PipeWire) ──────────────────────
     SectionLabel {
-        text: "Output (PipeWire)"
+        text: "Output"
     }
 
     Card {
@@ -92,7 +92,7 @@ ColumnLayout {
 
     // ── Input (Microphone) ─────────────────────
     SectionLabel {
-        text: "Input (Microphone)"
+        text: "Microphone"
         Layout.topMargin: 4
     }
 
@@ -116,7 +116,7 @@ ColumnLayout {
         SettingRow {
             icon: "tune"
             title: "Microphone volume"
-            description: "How loud the microphone records (" + Math.round(Audio.micVolume * 100) + "%). Around 70% is clear; near 100% your voice can distort."
+            description: Math.round(Audio.micVolume * 100) + "% · about 70% is best"
             showDivider: true
             SliderControl {
                 id: inVolSlider
@@ -135,7 +135,7 @@ ColumnLayout {
             visible: Audio.cleanSource !== null
             icon: "noise_control_off"
             title: "Clean microphone"
-            description: "Takes the fan, the keyboard and room noise out of your voice (EasyEffects: RNNoise, DeepFilterNet, Speex). Off: the plain microphone."
+            description: "Removes fan, keyboard and room noise"
             showDivider: true
             Toggle {
                 checked: Audio.cleanMicOn
@@ -147,7 +147,7 @@ ColumnLayout {
             visible: Audio.cleanSource !== null
             icon: "graphic_eq"
             title: "Fine-tune the clean microphone"
-            description: "Opens EasyEffects to change each effect yourself."
+            description: "Fine-tune the effects"
             showDivider: true
             SmallButton {
                 label: "Open"
@@ -215,7 +215,7 @@ ColumnLayout {
 
     // ── Alert Sounds ───────────────────────────
     SectionLabel {
-        text: "System alert sounds"
+        text: "Alert sounds"
         Layout.topMargin: 4
     }
 
