@@ -50,11 +50,13 @@ Scope {
             const ipc = t.lastIpcObject;
             const appClass = ipc?.class ?? "";
             const title = t.title || ipc?.title || appClass || "Window";
-            const histId = ipc?.focusHistoryID ?? 999999;
+            // Windows-style order: most recently used first. Hyprland's focusHistoryID is that order and,
+            // unlike our own list, it survives a reload of the shell; our list only fills in when it is missing.
+            const histId = ipc?.focusHistoryID;
             const mruIdx = _mru.indexOf(norm);
             const rank = (norm === activeNorm)
                 ? -1
-                : (mruIdx >= 0 ? mruIdx : 100000 + histId);
+                : (histId !== undefined && histId >= 0 ? histId : (mruIdx >= 0 ? 100000 + mruIdx : 200000));
             items.push({
                 address: t.address,
                 norm: norm,
@@ -157,7 +159,8 @@ Scope {
                 mapped: root.open || closing.running,
                 monitor: root.open ? root.monitor : null,
                 selectedIndex: root.open ? root.selectedIndex : -1,
-                count: root.windows.length
+                count: root.windows.length,
+                titles: root.windows.map(w => w.title)
             });
         }
     }

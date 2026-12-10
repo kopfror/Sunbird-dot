@@ -2,8 +2,8 @@
 """Focus a window by address, also when it is a hidden tab of a window group.
 
 Used by Alt+Tab (modules/switcher) and Super+Tab (modules/overview).
-Hyprland's focus does not switch a group to an inactive tab, so after focusing
-we step through the group until the wanted window is the active one.
+Hyprland's focus does not switch a group to an inactive tab, so for a grouped
+window we make its tab the group's active one directly.
 
     focus-window.py 0x55861e9efde0
 """
@@ -32,14 +32,13 @@ def focus(addr):
     if len(group) < 2:
         dispatch('hl.dsp.focus({ window = "address:%s" })' % addr)
         return
-    # Focus the group (its visible tab), then step to the wanted tab.
-    visible = next((c["address"] for c in hypr("clients") or []
-                    if c.get("address") in group and not c.get("hidden")), group[0])
-    dispatch('hl.dsp.focus({ window = "address:%s" })' % visible)
-    for _ in range(len(group)):
-        if (hypr("activewindow") or {}).get("address") == addr:
-            return
-        dispatch("hl.dsp.group.next()")
+    # Jump straight to the wanted tab (index counts from 1). Stepping through the tabs instead would
+    # focus each tab on the way and put them all ahead in the most-recently-used order Alt+Tab follows.
+    index = group.index(addr) + 1
+    dispatch('hl.dsp.group.active({ index = %d, window = "address:%s" })' % (index, group[0]))
+    if (hypr("activewindow") or {}).get("address") == addr:
+        return
+    dispatch('hl.dsp.focus({ window = "address:%s" })' % addr)
 
 
 def main():

@@ -105,6 +105,7 @@ Singleton {
             case "movewindow":
             case "windowtitle":
             case "windowtitlev2":
+            case "activewindowv2":  // keeps each window's focusHistoryID (Hyprland's own most-recently-used order) current
                 Hyprland.refreshToplevels();
                 break;
             case "createworkspace":
