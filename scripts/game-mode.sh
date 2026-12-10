@@ -2,7 +2,7 @@
 # Game mode: everything for the game, nothing in the background that does not help it.
 #   game-mode.sh on | off | toggle | status | login      (status prints true/false)
 # On: the bar's quotes off, Do not disturb, the "performance" power profile, no animations (Hyprland's and
-#     Sunbird's), no blur or shadows.
+#     Sunbird's), no blur, shadows or window glass.
 # Off: everything back exactly as it was (the values from before are kept in the state file).
 # login: run at login; game mode does not outlive a restart (its Hyprland part is gone after one anyway).
 dir="$(cd "$(dirname "$0")/.." && pwd)"
@@ -30,6 +30,9 @@ on() {
     q sunbird setConfig bar.quotes false >/dev/null                 # the bar's quotes and their moving motes
     powerprofilesctl set performance 2>/dev/null
     hyprctl eval 'hl.config({ animations = { enabled = false }, decoration = { blur = { enabled = false }, shadow = { enabled = false } } })' >/dev/null
+    # the glass on every window (hyprglass plugin): Hyprland used up to 55% of the graphics card on it in a
+    # browser game. Its own call: when the plugin is not loaded the line fails alone.
+    hyprctl eval 'hl.config({ plugin = { hyprglass = { enabled = 0 } } })' >/dev/null 2>&1
 }
 
 off() {

@@ -155,7 +155,10 @@ Scope {
                     ShapePath {
                         strokeWidth: -1
                         strokeColor: "transparent"
-                        fillColor: Theme.alpha(Theme.surface, 0.94)
+                        // Opaque, not the bar's 0.94: the bar sits over the dark wallpaper but
+                        // this panel over windows, so the same see-through fill came out a shade
+                        // lighter than the bar and the panel looked stuck on.
+                        fillColor: Theme.surface
                         startX: hangShape.x0 - hangShape.fr
                         startY: 0
                         PathLine { x: hangShape.x1 + hangShape.fr; y: 0 }
