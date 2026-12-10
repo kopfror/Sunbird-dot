@@ -25,21 +25,6 @@
   "l": "en"
  },
  {
-  "t": "Whoever is patient will not lose success.",
-  "a": "Ali ibn Abi Talib",
-  "l": "en"
- },
- {
-  "t": "The worth of every person is in what they do well.",
-  "a": "Ali ibn Abi Talib",
-  "l": "en"
- },
- {
-  "t": "People are enemies of what they do not know.",
-  "a": "Ali ibn Abi Talib",
-  "l": "en"
- },
- {
   "t": "Whoever strives, finds; whoever sows, reaps.",
   "a": "Arabic proverb",
   "l": "en"
@@ -130,6 +115,41 @@
   "l": "en"
  },
  {
+  "t": "Work, for each is made easy for what he was created for.",
+  "a": "Hadith, narrated by Ali ibn Abi Talib, Bukhari and Muslim",
+  "l": "en"
+ },
+ {
+  "t": "There is no obedience in sin; obedience is only in what is good.",
+  "a": "Hadith, narrated by Ali ibn Abi Talib, Bukhari and Muslim",
+  "l": "en"
+ },
+ {
+  "t": "The best of you are those who learn the Quran and teach it.",
+  "a": "Hadith, narrated by Uthman ibn Affan, Bukhari",
+  "l": "en"
+ },
+ {
+  "t": "Whoever believes in God and the Last Day, let him speak good or stay silent.",
+  "a": "Hadith, narrated by Abu Hurayrah, Bukhari and Muslim",
+  "l": "en"
+ },
+ {
+  "t": "None of you truly believes until he loves for his brother what he loves for himself.",
+  "a": "Hadith, narrated by Anas ibn Malik, Bukhari and Muslim",
+  "l": "en"
+ },
+ {
+  "t": "The strong one is not the wrestler; the strong one controls himself when angry.",
+  "a": "Hadith, narrated by Abu Hurayrah, Bukhari and Muslim",
+  "l": "en"
+ },
+ {
+  "t": "Be in this world as if you were a stranger or a traveller.",
+  "a": "Hadith, narrated by Abdullah ibn Umar, Bukhari",
+  "l": "en"
+ },
+ {
   "t": "العلم نور.",
   "a": "مثل عربي",
   "l": "ar"
@@ -200,21 +220,6 @@
   "l": "ar"
  },
  {
-  "t": "الناس أعداء ما جهلوا.",
-  "a": "علي بن أبي طالب",
-  "l": "ar"
- },
- {
-  "t": "قيمة كل امرئ ما يُحسنه.",
-  "a": "علي بن أبي طالب",
-  "l": "ar"
- },
- {
-  "t": "لا يعدم الصبور الظفر وإن طال به الزمان.",
-  "a": "علي بن أبي طالب",
-  "l": "ar"
- },
- {
   "t": "على قدر أهل العزم تأتي العزائم.",
   "a": "المتنبي",
   "l": "ar"
@@ -256,12 +261,62 @@
  },
  {
   "t": "إنما الأعمال بالنيات.",
-  "a": "حديث شريف، متفق عليه",
+  "a": "حديث شريف، عن عمر بن الخطاب رضي الله عنه، متفق عليه",
   "l": "ar"
  },
  {
   "t": "الكلمة الطيبة صدقة.",
-  "a": "حديث شريف، متفق عليه",
+  "a": "حديث شريف، عن أبي هريرة رضي الله عنه، متفق عليه",
+  "l": "ar"
+ },
+ {
+  "t": "اعملوا فكلٌّ ميسَّرٌ لما خُلق له.",
+  "a": "حديث شريف، عن علي بن أبي طالب رضي الله عنه، متفق عليه",
+  "l": "ar"
+ },
+ {
+  "t": "لا طاعة في معصية، إنما الطاعة في المعروف.",
+  "a": "حديث شريف، عن علي بن أبي طالب رضي الله عنه، متفق عليه",
+  "l": "ar"
+ },
+ {
+  "t": "حدِّثوا الناسَ بما يعرفون، أتحبّون أن يُكذَّبَ اللهُ ورسولُه؟",
+  "a": "علي بن أبي طالب رضي الله عنه، صحيح البخاري",
+  "l": "ar"
+ },
+ {
+  "t": "تفقَّهوا قبل أن تُسوَّدوا.",
+  "a": "عمر بن الخطاب رضي الله عنه، صحيح البخاري",
+  "l": "ar"
+ },
+ {
+  "t": "ما ظنُّك يا أبا بكر باثنين اللهُ ثالثُهما.",
+  "a": "حديث شريف، عن أبي بكر الصديق رضي الله عنه، متفق عليه",
+  "l": "ar"
+ },
+ {
+  "t": "خيرُكم من تعلَّم القرآنَ وعلَّمه.",
+  "a": "حديث شريف، عن عثمان بن عفان رضي الله عنه، صحيح البخاري",
+  "l": "ar"
+ },
+ {
+  "t": "من كان يؤمن بالله واليوم الآخر فليقل خيرًا أو ليصمت.",
+  "a": "حديث شريف، عن أبي هريرة رضي الله عنه، متفق عليه",
+  "l": "ar"
+ },
+ {
+  "t": "لا يؤمن أحدُكم حتى يحبَّ لأخيه ما يحبُّ لنفسه.",
+  "a": "حديث شريف، عن أنس بن مالك رضي الله عنه، متفق عليه",
+  "l": "ar"
+ },
+ {
+  "t": "ليس الشديدُ بالصُّرَعة، إنما الشديدُ الذي يملك نفسَه عند الغضب.",
+  "a": "حديث شريف، عن أبي هريرة رضي الله عنه، متفق عليه",
+  "l": "ar"
+ },
+ {
+  "t": "كن في الدنيا كأنك غريبٌ أو عابرُ سبيل.",
+  "a": "حديث شريف، عن عبد الله بن عمر رضي الله عنهما، صحيح البخاري",
   "l": "ar"
  }
 ]
