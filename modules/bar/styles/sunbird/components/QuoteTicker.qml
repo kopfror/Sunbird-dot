@@ -12,11 +12,12 @@ import qs.components
 //   author -> the free space RIGHT of the clock (same length, mirrored)
 //
 // Always playing: "wind" motes drift outward from the clock on both sides.
-// Every 15 s the sunbird (the bird from the logo) leaves the corner logo and
+// One quote after another, ~6 s of quiet between: the sunbird (the bird from the logo) leaves the corner logo and
 // flies along the bar with flapping wings and a sparkle trail; the quote is
 // revealed behind it as it passes, the clock glows like a sunrise when it
 // flies over, the author is revealed after it, and the bird climbs away at
-// the right. A few seconds later the wind blows the words away.
+// the right. About 12 s later the wind blows the words away, and about 6 s after
+// they are gone the next one comes.
 // Config.bar.quotes (on/off), quotes in assets/quotes/quotes.json.
 Item {
     id: root
@@ -73,15 +74,35 @@ Item {
         return lang === "both" ? quotes : quotes.filter(q => (q.l || "en") === lang);
     }
     readonly property bool arabic: /[\u0600-\u06FF]/.test(quoteText)
-    onShownChanged: pick()
+    // Verses of the Quran carry the mushaf marks (pause signs, small letters) that Rubik lacks: they get a Naskh face
+    readonly property bool quran: quoteAuthor.startsWith("سورة ")
+    onShownChanged: {
+        queue = [];
+        queuePos = 0;
+        pick();
+    }
+
+    // A shuffled queue of the shown quotes: each is taken once, and only when all have been shown
+    // is the queue shuffled again (never starting with the quote that just ended the last round).
+    property var queue: []
+    property int queuePos: 0
 
     function pick(): void {
         const list = shown;
         if (list.length === 0)
             return;
-        let i = Math.floor(Math.random() * list.length);
-        if (list.length > 1 && list[i].t === quoteText)
-            i = (i + 1) % list.length;
+        if (queuePos >= queue.length) {
+            const order = list.map((_, i) => i);
+            for (let i = order.length - 1; i > 0; i--) {
+                const j = Math.floor(Math.random() * (i + 1));
+                [order[i], order[j]] = [order[j], order[i]];
+            }
+            if (order.length > 1 && list[order[0]].t === quoteText)
+                order.push(order.shift());
+            queue = order;
+            queuePos = 0;
+        }
+        const i = queue[queuePos++];
         quoteText = list[i].t;
         quoteAuthor = list[i].a;
     }
@@ -126,16 +147,26 @@ Item {
         to: -1
         duration: 1200
         easing.type: Easing.InCubic
+        // the words are gone: a short quiet, then the next quote
+        onFinished: if (cycle.playing) gap.restart()
     }
 
+    // the quiet between two quotes (empty bar, only the wind)
     Timer {
+        id: gap
+
+        interval: 6300   // the quiet between two quotes (the user chose it: ~2.3 s at first, +2, +2)
+        onTriggered: if (cycle.playing) cycle.next()
+    }
+
+    // On while quotes play; each quote starts the next one when it has gone (blowAway -> gap)
+    QtObject {
         id: cycle
 
-        running: root.active && root.quotes.length > 0
-        interval: 15000
-        repeat: true
-        triggeredOnStart: true
-        onTriggered: {
+        readonly property bool playing: root.active && root.quotes.length > 0
+        onPlayingChanged: if (playing) next(); else gap.stop()
+        Component.onCompleted: if (playing) next()
+        function next(): void {
             blowAway.stop();
             root.pick();
             root.drift = 0;
@@ -145,11 +176,11 @@ Item {
         }
     }
 
-    // Words stay ~5 s after the bird has gone, then the wind takes them.
+    // Words stay ~12 s after the bird has gone, then the wind takes them.
     Timer {
         id: blowTimer
 
-        interval: 11500
+        interval: 18500
         onTriggered: blowAway.restart()
     }
 
@@ -227,7 +258,8 @@ Item {
             text: root.quoteText
             horizontalAlignment: Text.AlignHCenter
             color: Theme.onSurfaceVariant
-            font.pixelSize: Tokens.font.size.small
+            font.family: root.quran ? "Noto Naskh Arabic" : Tokens.font.family.sans
+            font.pixelSize: root.quran ? Tokens.font.size.small + 2 : Tokens.font.size.small
             font.italic: !root.arabic
             font.letterSpacing: root.arabic ? 0 : Math.abs(root.drift) * 2.5
             elide: Text.ElideRight
