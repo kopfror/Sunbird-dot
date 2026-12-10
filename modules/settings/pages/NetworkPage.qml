@@ -76,6 +76,61 @@ ColumnLayout {
         }
     }
 
+    // Connecting: the network being joined from this page, and the result shown under the list
+    // (from NetworkManager itself: connected, or failed with its reason)
+    property string connectTarget: ""
+    property string connectMsg: ""
+    property bool connectOk: false
+    function startConnect(ssid: string): void {
+        root.connectTarget = ssid;
+        root.connectMsg = "";
+        connectTimeout.restart();
+    }
+    function failText(reason: string): string {
+        return ({
+            NoSecrets: "wrong or missing password",
+            WifiClientDisconnected: "the network dropped the connection",
+            WifiClientFailed: "the network refused it",
+            WifiAuthTimeout: "the password check took too long (wrong password?)",
+            WifiNetworkLost: "the network went out of range"
+        })[reason] ?? "unknown reason";
+    }
+    Connections {
+        target: Network
+        function onConnectionFailed(name, reason) {
+            root.connectOk = false;
+            root.connectMsg = "Could not connect to " + name + ": " + root.failText(reason);
+            root.connectTarget = "";
+            connectTimeout.stop();
+        }
+        function onWifiNetworkChanged() {
+            if (root.connectTarget !== "" && Network.wifiNetwork?.name === root.connectTarget) {
+                root.connectOk = true;
+                root.connectMsg = "Connected to " + root.connectTarget;
+                root.connectTarget = "";
+                connectTimeout.stop();
+                connectMsgHide.restart();
+            }
+        }
+    }
+    // No answer from NetworkManager in time: say so instead of "Connecting…" forever
+    Timer {
+        id: connectTimeout
+        interval: 45000
+        onTriggered: {
+            if (root.connectTarget === "")
+                return;
+            root.connectOk = false;
+            root.connectMsg = "Could not connect to " + root.connectTarget + ": no answer from the network";
+            root.connectTarget = "";
+        }
+    }
+    Timer {
+        id: connectMsgHide
+        interval: 6000
+        onTriggered: if (root.connectOk) root.connectMsg = ""
+    }
+
     property string activePasswordSsid: ""
     property string passwordText: ""
 
@@ -198,6 +253,7 @@ ColumnLayout {
     function join(): void {
         if (root.activePasswordSsid === "" || root.passwordText === "")
             return;
+        root.startConnect(root.activePasswordSsid);
         Network.connectByName(root.activePasswordSsid, root.passwordText);
         root.activePasswordSsid = "";
         root.passwordText = "";
@@ -287,6 +343,20 @@ ColumnLayout {
     }
 
     Component.onCompleted: Network.requestScan()
+
+    // Refresh button: asks NetworkManager for a fresh Wi-Fi scan now; the list updates by itself
+    property bool rescanning: false
+    Process {
+        id: rescanProc
+        command: ["nmcli", "device", "wifi", "rescan"]
+        onExited: rescanDone.restart()
+    }
+    // nmcli returns before the scan results arrive: keep "Refreshing…" a moment longer
+    Timer {
+        id: rescanDone
+        interval: 2500
+        onTriggered: root.rescanning = false
+    }
     Component.onDestruction: Network.releaseScan()
 
     Text {
@@ -334,8 +404,8 @@ ColumnLayout {
             id: psRow
             property bool on: false
             icon: "battery_saver"
-            title: "Power saving (saved networks)"
-            description: "Saves battery, but Wi-Fi can lag. Off is smoother."
+            title: "Wi-Fi sleep between messages"
+            description: "System setting for each saved network. On saves battery but Wi-Fi can lag; off is smoother. Applies at once."
             showDivider: true
             Component.onCompleted: psRead.running = true
             Process {
@@ -387,9 +457,11 @@ ColumnLayout {
             property var st: ({ driver: "", supported: false, off: false })
             visible: st.supported
             icon: "memory"
-            title: "Power saving (Wi-Fi card)"
-            description: "Saves battery, but Wi-Fi can lag. Needs a restart."
-                + " Card driver: " + st.driver + ". Changing it asks for your password and works after a restart."
+            title: "Wi-Fi card deep power saving"
+            description: cardSet.running ? "Waiting for your password…"
+                : note !== "" ? note
+                : "Inside the card's driver (" + st.driver + "): the card itself sleeps deeper."
+                  + " On saves battery but Wi-Fi can lag. Asks for your password; works after a restart."
             showDivider: true
             Component.onCompleted: cardCheck.running = true
             Process {
@@ -399,13 +471,17 @@ ColumnLayout {
                     onStreamFinished: { try { cardRow.st = JSON.parse(this.text.trim()); } catch (e) {} }
                 }
             }
+            // asks in Sunbird's password window; the row then says how it went
+            property string note: ""
             Process {
                 id: cardSet
                 property string to: "off"
-                command: ["kitty", "--title", "Wi-Fi card power saving", "-e", "sh", "-c",
-                          "bash \"$1\" " + to + "; echo; read -r -p 'Press Enter to close. ' _", "sh",
-                          Quickshell.shellDir + "/scripts/wifi-card-power.sh"]
-                onExited: cardCheck.running = true
+                command: ["bash", Quickshell.shellDir + "/scripts/wifi-card-power.sh", to]
+                onExited: code => {
+                    cardRow.note = code === 0 ? "Changed. Restart the computer for it to take effect."
+                        : code === 126 ? "Cancelled: nothing was changed." : "It did not work: nothing was changed.";
+                    cardCheck.running = true;
+                }
             }
             Toggle {
                 // the switch shows power saving being ON (like the Wi-Fi power saving row above)
@@ -492,10 +568,66 @@ ColumnLayout {
     }
 
     // ── Available Networks ─────────────────────
-    SectionLabel {
-        text: Network.scanning ? "Available networks (scanning…)" : "Available networks"
+    RowLayout {
+        Layout.fillWidth: true
         Layout.topMargin: 4
         visible: Network.wifiEnabled
+
+        SectionLabel {
+            text: Network.scanning ? "Available networks (scanning…)" : "Available networks"
+            Layout.fillWidth: true
+        }
+
+        Rectangle {
+            implicitWidth: refreshRow.implicitWidth + 18
+            implicitHeight: 26
+            radius: 9
+            opacity: root.rescanning ? 0.5 : 1.0
+            color: refreshArea.containsMouse && !root.rescanning ? Palette.cardHover : Palette.page
+            border.width: 1
+            border.color: Palette.borderStrong
+
+            RowLayout {
+                id: refreshRow
+                anchors.centerIn: parent
+                spacing: 5
+
+                Icon {
+                    name: "refresh"
+                    size: 14
+                    color: Palette.text
+                }
+
+                Text {
+                    text: root.rescanning ? "Refreshing…" : "Refresh"
+                    font.family: "Inter"
+                    font.pixelSize: 12
+                    color: Palette.text
+                }
+            }
+
+            MouseArea {
+                id: refreshArea
+                anchors.fill: parent
+                hoverEnabled: true
+                enabled: !root.rescanning
+                cursorShape: Qt.PointingHandCursor
+                onClicked: {
+                    root.rescanning = true;
+                    rescanProc.running = true;
+                }
+            }
+        }
+    }
+
+    Text {
+        visible: Network.wifiEnabled && root.connectMsg !== ""
+        text: root.connectMsg
+        font.family: "Inter"
+        font.pixelSize: 12
+        color: root.connectOk ? "#4ade80" : "#f87171"
+        wrapMode: Text.Wrap
+        Layout.fillWidth: true
     }
 
     Card {
@@ -522,6 +654,9 @@ ColumnLayout {
                 required property var modelData
                 required property int index
                 readonly property var entProfile: root.enterpriseProfileFor(netItem.modelData.name)
+                // NetworkManager's own state, or a connect from this page still waiting for it
+                readonly property bool connecting: netItem.modelData.state === QsNet.ConnectionState.Connecting
+                    || (root.connectTarget !== "" && root.connectTarget === netItem.modelData.name)
                 Layout.fillWidth: true
                 spacing: 0
 
@@ -529,6 +664,8 @@ ColumnLayout {
                     icon: "wifi"
                     title: netItem.modelData.name || "Hidden network"
                     description: {
+                        if (netItem.connecting)
+                            return "Connecting…";
                         let d = "Signal " + Math.round((netItem.modelData.signalStrength || 0) * 100) + "%" + (netItem.modelData.known ? " · Saved" : "");
                         if (netItem.entProfile) {
                             d += netItem.entProfile.verified
@@ -556,10 +693,13 @@ ColumnLayout {
                         }
 
                         Chip {
-                            text: "Connect"
-                            checked: root.activePasswordSsid === netItem.modelData.name || root.activeEnterpriseSsid === netItem.modelData.name
+                            text: netItem.connecting ? "Connecting…" : "Connect"
+                            checked: netItem.connecting || root.activePasswordSsid === netItem.modelData.name || root.activeEnterpriseSsid === netItem.modelData.name
                             onClicked: {
+                                if (netItem.connecting)
+                                    return;
                                 if (netItem.modelData.known || netItem.modelData.security === 0) {
+                                    root.startConnect(netItem.modelData.name);
                                     Network.connect(netItem.modelData, "");
                                 } else if (root.isEnterprise(netItem.modelData)) {
                                     root.activePasswordSsid = "";

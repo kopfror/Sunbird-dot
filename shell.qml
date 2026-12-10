@@ -21,6 +21,7 @@ import qs.modules.switcher
 import qs.modules.overview
 import qs.modules.dashboard
 import qs.modules.welcome
+import qs.modules.auth
 
 // Sunbird entry point: starts the service layer and instantiates the visible
 // modules under modules/.
@@ -80,6 +81,9 @@ ShellRoot {
 
     // Session menu: lock, log out, restart, shut down (Super+Escape).
     SessionMenu {}
+
+    // Sunbird's own password window (polkit agent): every "this needs your password" asks here
+    PasswordPrompt {}
     // Alt+Tab window switcher (task 36) and Super+Tab workspace overview (task 37).
     Switcher {}
     Overview {}

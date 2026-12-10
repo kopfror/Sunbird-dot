@@ -19,8 +19,8 @@ M.shell_cmd = "qs -c sunbird"
 M.autostart = {
     -- Several monitors: pointer and focus start on the laptop's own screen
     "python3 " .. os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/cursor-home.py",
-    -- Polkit authentication agent
-    "/usr/lib/hyprpolkitagent/hyprpolkitagent",
+    -- Password window (polkit agent): Sunbird's own, in the shell (modules/auth/PasswordPrompt.qml);
+    -- hyprpolkitagent is no longer started (only one agent can answer)
     -- Clipboard history (text and images). It is wiped when the session ends
     -- (shutdown/reboot/logout) by ~/.config/systemd/user/sunbird-clipboard-wipe.service,
     -- and again at login as a backup for a sudden power-off (no time to wipe).

@@ -2,7 +2,7 @@
 # Power saving inside the Wi-Fi card (its driver), for any card Sunbird knows: on Linux several drivers save power
 # so eagerly that Wi-Fi pauses and lags (Windows' own drivers do not). Settings > Network > Wi-Fi card power saving.
 #   wifi-card-power.sh status   -> {"driver": "rtw89_8852be", "supported": true, "off": false}
-#   wifi-card-power.sh off      writes /etc/modprobe.d/70-sunbird-wifi-power.conf (asks for the password; restart)
+#   wifi-card-power.sh off      writes /etc/modprobe.d/70-sunbird-wifi-power.conf (Sunbird's password window; restart)
 #   wifi-card-power.sh on       removes that file (the driver's own default again, after a restart)
 set -uo pipefail
 FILE=/etc/modprobe.d/70-sunbird-wifi-power.conf
@@ -39,13 +39,21 @@ case "${1:-status}" in
     off)
         opts="$(options "$drv")"
         if [[ -z "$opts" ]]; then echo "No known power-saving option for the driver '$drv'."; exit 1; fi
-        echo "Wi-Fi card: $drv. Turning its power saving off (needs your password):"
-        printf '# Sunbird: Wi-Fi card power saving off (Settings > Network); driver %s\n%s' "$drv" "$opts" \
-            | sudo tee "$FILE" >/dev/null && echo "Done. Restart the computer for it to take effect." ;;
+        tmp="$(mktemp)"
+        printf '# Sunbird: Wi-Fi card power saving off (Settings > Network); driver %s\n%s' "$drv" "$opts" >"$tmp"
+        chmod 644 "$tmp"
+        "$(dirname "$0")/as-admin.sh" "Wi-Fi card deep power saving off" \
+            "Writes a setting for the Wi-Fi card's driver ($drv), so the card stops sleeping deeply. Works after a restart." \
+            -- install -m 644 "$tmp" "$FILE"
+        rc=$?; rm -f "$tmp"
+        [[ $rc -eq 0 ]] && echo "Done. Restart the computer for it to take effect."
+        exit $rc ;;
     on)
         if [[ -f "$FILE" ]]; then
-            echo "Giving the Wi-Fi card its own power saving back (needs your password):"
-            sudo rm -f "$FILE" && echo "Done. Restart the computer for it to take effect."
+            "$(dirname "$0")/as-admin.sh" "Wi-Fi card deep power saving on" \
+                "Gives the Wi-Fi card's driver its own power saving back. Works after a restart." \
+                -- rm -f "$FILE" || exit $?
+            echo "Done. Restart the computer for it to take effect."
         else
             echo "Already the driver's default."
         fi ;;

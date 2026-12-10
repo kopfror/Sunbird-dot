@@ -161,7 +161,7 @@ Scope {
             "Display", "Appearance", "Wallpaper", "Windows",
             "Bars", "Dock", "Dashboard", "Launcher", "Notifications", "Lock",
             "Network", "Bluetooth", "Audio", "Input", "Keybinds",
-            "Power", "Apps", "DateTime", "About"
+            "Power", "Storage", "Apps", "DateTime", "About"
         ];
         let clean = name.trim().toLowerCase().replace(/[-_ ]/g, "");
         if (clean === "profile" || clean === "account")       // the account is on About now
@@ -339,6 +339,7 @@ Scope {
                     title: "SYSTEM",
                     items: [
                         { name: "Power", icon: "battery_full", page: "Power" },
+                        { name: "Storage", icon: "hard_drive", page: "Storage" },
                         { name: "Default apps", icon: "apps", page: "Apps" },
                         { name: "Date, time & language", icon: "schedule", page: "DateTime" },
                         { name: "About", icon: "info", page: "About" }

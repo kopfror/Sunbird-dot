@@ -37,7 +37,9 @@ set)
     if [[ -w $file ]]; then
         echo "$v" > "$file"
     else
-        pkexec sh -c "echo '$v' > '$file'"
+        "$(dirname "$0")/as-admin.sh" "Battery protection $2" \
+            "$([[ $2 == on ]] && echo "Stops charging near 80% so the battery lasts longer." || echo "Lets the battery charge to 100% again.")" \
+            -- sh -c "echo '$v' > '$file'"
     fi && echo ok || echo "error: could not change it" ;;
 *)
     echo "usage: $0 get | set on|off"; exit 2 ;;
