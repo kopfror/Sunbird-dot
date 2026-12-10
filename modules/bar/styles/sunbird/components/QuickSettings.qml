@@ -46,6 +46,19 @@ Scope {
         command: [Quickshell.shellDir + "/scripts/game-mode.sh", "toggle"]
         onExited: gameCheck.running = true
     }
+    // Unplugging turns game mode off (game-mode.sh unplugged): read it again once that has run
+    Timer {
+        id: gameRecheck
+        interval: 1500
+        onTriggered: gameCheck.running = true
+    }
+    Connections {
+        target: Battery
+        function onOnBatteryChanged(): void {
+            if (root.open)
+                gameRecheck.restart();
+        }
+    }
 
     function toggle(): void {
         root.appsView = false;
@@ -179,7 +192,10 @@ Scope {
                             icon: "sports_esports"
                             iconColor: root.gameOn ? Theme.primary : Theme.onSurfaceVariant
                             title: "Game mode"
-                            subtitle: root.gameOn ? "On: no alerts or effects" : "Off"
+                            // On battery it is grey and cannot be turned on: game mode is for the charger only
+                            locked: Battery.onBattery && !root.gameOn
+                            subtitle: root.gameOn ? "On: no alerts or effects"
+                                : locked ? "Needs the charger" : "Off"
                             checked: root.gameOn
                             onToggled: {
                                 if (gameRun.running)
@@ -605,9 +621,12 @@ Scope {
         required property string title
         required property string subtitle
         required property bool checked
+        // Grey and not clickable (e.g. game mode on battery)
+        property bool locked: false
         signal toggled()
 
         Layout.fillWidth: true
+        opacity: locked ? 0.4 : 1
         spacing: Tokens.spacing.sm
 
         Item {
@@ -676,6 +695,7 @@ Scope {
             MouseArea {
                 id: swMouse
                 anchors.fill: parent
+                enabled: !rowRoot.locked
                 hoverEnabled: true
                 cursorShape: Qt.PointingHandCursor
                 onClicked: rowRoot.toggled()
