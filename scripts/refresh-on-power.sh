@@ -49,4 +49,5 @@ udevadm monitor --udev --subsystem-match=power_supply 2>/dev/null | while read -
     [[ "$line" == UDEV* ]] || continue
     sleep 1        # a plug sends several events: let them settle
     apply
+    "$(dirname "$0")/game-mode.sh" unplugged    # game mode is for the charger only: off when it is pulled
 done
