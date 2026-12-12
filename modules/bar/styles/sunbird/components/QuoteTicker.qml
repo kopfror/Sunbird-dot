@@ -118,14 +118,13 @@ Item {
         }
     }
 
-    // The motes move 30 times a second (the user's choice, 2026-12-09), not with every screen frame (144 Hz): the
-    // slow drift looks almost the same, and the bar (and Hyprland under it) redraws far less while nothing else happens
-    Timer {
-        interval: 33
-        running: root.active
-        repeat: true
-        onTriggered: root.t = (root.t + 33 / 9000) % 1
-    }
+    // The motes move 30 times a second (the user's choice, 2026-12-09), the wind 60, not with every screen frame
+    // (144 Hz): the strip and Hyprland redraw far less. The bird flies with every frame (user 2026-12-10: at 30 or 60
+    // it looked choppy).
+    // blowAt: ms into the wind taking the words (1.2 s, in cubic); -1 = not running
+    property real blowAt: -1
+    // the motes are faint while the words stand still, brighter while the bird flies or the wind blows
+    property real motesOpacity: 0.85
 
     NumberAnimation {
         id: flight
@@ -138,17 +137,27 @@ Item {
         easing.type: Easing.InOutSine
     }
 
-    NumberAnimation {
-        id: blowAway
+    Timer {
+        id: tick
 
-        target: root
-        property: "drift"
-        from: 0
-        to: -1
-        duration: 1200
-        easing.type: Easing.InCubic
-        // the words are gone: a short quiet, then the next quote
-        onFinished: if (cycle.playing) gap.restart()
+        interval: root.blowAt >= 0 ? 16 : 33
+        running: root.active
+        repeat: true
+        onTriggered: {
+            root.t = (root.t + tick.interval / 9000) % 1;
+            if (root.blowAt >= 0) {
+                root.blowAt += tick.interval;
+                const x = Math.min(1, root.blowAt / 1200);
+                root.drift = -x * x * x;
+                if (x >= 1) {
+                    root.blowAt = -1;
+                    if (cycle.playing)          // the words are gone: a short quiet, then the next quote
+                        gap.restart();
+                }
+            }
+            const target = root.drift === 0 && !root.flying ? 0.3 : 0.85;
+            root.motesOpacity = Math.abs(target - root.motesOpacity) < 0.01 ? target : root.motesOpacity + (target - root.motesOpacity) * 0.12 * tick.interval / 33;
+        }
     }
 
     // the quiet between two quotes (empty bar, only the wind)
@@ -167,7 +176,7 @@ Item {
         onPlayingChanged: if (playing) next(); else gap.stop()
         Component.onCompleted: if (playing) next()
         function next(): void {
-            blowAway.stop();
+            root.blowAt = -1;
             root.pick();
             root.drift = 0;
             root.fly = 0;
@@ -181,11 +190,12 @@ Item {
         id: blowTimer
 
         interval: 18500
-        onTriggered: blowAway.restart()
+        onTriggered: root.blowAt = 0
     }
 
     onActiveChanged: if (!active) {
         flight.stop();
+        blowAt = -1;
         fly = 0;
         drift = -1;
     }
@@ -194,9 +204,7 @@ Item {
     Item {
         anchors.fill: parent
         visible: root.active
-        opacity: root.drift === 0 && !root.flying ? 0.3 : 0.85
-
-        Behavior on opacity { NumberAnimation { duration: 900; easing.type: Easing.InOutSine } }
+        opacity: root.motesOpacity
 
         Repeater {
             model: 30

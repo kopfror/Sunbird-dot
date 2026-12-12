@@ -152,9 +152,8 @@ Item {
                     height: 3.5
                     radius: width / 2
                     color: Theme.primary
+                    // a step, not a fade: a 450 ms fade every second kept the bar (and Hyprland) redrawing ~60 times a second
                     opacity: secClock.seconds % 2 === 0 ? 1 : 0.35
-
-                    Behavior on opacity { NumberAnimation { duration: 450; easing.type: Easing.InOutSine } }
                 }
             }
 
@@ -185,9 +184,7 @@ Item {
                     color: Theme.primary
                     font.pixelSize: Tokens.font.size.body + 1
                     font.weight: Font.Bold
-                    opacity: secClock.seconds % 2 === 0 ? 1 : 0.4
-
-                    Behavior on opacity { NumberAnimation { duration: 450; easing.type: Easing.InOutSine } }
+                    opacity: secClock.seconds % 2 === 0 ? 1 : 0.4  // a step, not a fade (see the dot above)
                 }
 
                 Repeater {
