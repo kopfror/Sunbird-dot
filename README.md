@@ -130,6 +130,20 @@ and sets up icons, GTK, default apps and the login screen. Then log out and choo
 > The script replaces your Hyprland configuration (your old `hyprland.lua` is backed up first).
 > Run it with `--dry-run` first if you already have a setup you care about.
 
+### Updating
+
+Open **Settings > About**. The update button next to *Sunbird Desktop* turns white with a red dot when a
+newer Sunbird is on GitHub; click it to install the update. Sunbird reloads by itself.
+
+To update by hand from a terminal (this also works on copies installed before the button existed):
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kopfror/Sunbird-dot/main/scripts/sunbird-update.sh | bash -s apply
+```
+
+Leave out `-s apply` to only check. Files you changed in the Sunbird folder are never overwritten: the update
+stops and tells you instead.
+
 ## Shortcuts
 
 <details>

@@ -144,6 +144,24 @@ scripts/install.sh
 > يستبدل السكربت إعدادات Hyprland الحالية (مع حفظ نسخة احتياطية من `hyprland.lua` القديم أولاً).
 > شغّله مع `--dry-run` أولاً إن كان لديك إعداد تهتم به.
 
+### التحديث
+
+افتح **الإعدادات > About**. زر التحديث بجانب *Sunbird Desktop* يصبح أبيض وعليه نقطة حمراء عندما تتوفر نسخة
+أحدث من Sunbird على GitHub؛ اضغطه لتثبيت التحديث، وسيعيد Sunbird تحميل نفسه.
+
+للتحديث يدوياً من الطرفية (يعمل أيضاً على النسخ المثبّتة قبل إضافة الزر):
+
+</div>
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/kopfror/Sunbird-dot/main/scripts/sunbird-update.sh | bash -s apply
+```
+
+<div dir="rtl">
+
+احذف `-s apply` للفحص فقط دون تثبيت. الملفات التي غيّرتها بنفسك في مجلد Sunbird لا تُستبدل أبداً: يتوقف
+التحديث ويخبرك بدلاً من ذلك.
+
 ## الاختصارات
 
 <details>

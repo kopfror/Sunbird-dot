@@ -25,7 +25,65 @@ ColumnLayout {
     readonly property real diskUsed: Number(info.diskUsed || 0)
     readonly property real diskSize: Number(info.diskSize || 0)
 
+    // Sunbird updates (scripts/sunbird-update.sh): checked quietly when the page opens; the button checks again
+    // or installs. updateHint is the line under the button (a result shows for a few seconds).
+    property string updateState: ""   // "" | uptodate | available | updated | error
+    property string updateHint: ""
+    property int updateBehind: 0
+    property bool updateAsked: false  // the user clicked (the quiet check at page open shows nothing)
+    function runUpdate(mode) {
+        root.updateAsked = mode !== "quiet";
+        root.updateHint = "";
+        hintTimer.stop();
+        updateProc.command = [Quickshell.env("HOME") + "/.config/quickshell/sunbird/scripts/sunbird-update.sh",
+                              mode === "apply" ? "apply" : "check"];
+        updateProc.running = true;
+    }
+    function showHint(text, ms) {
+        root.updateHint = text;
+        hintTimer.stop();
+        if (ms > 0) {
+            hintTimer.interval = ms;
+            hintTimer.start();
+        }
+    }
+    Component.onCompleted: runUpdate("quiet")
+
+    Timer {
+        id: hintTimer
+        interval: 5000
+        onTriggered: root.updateHint = ""
+    }
+
     Process {
+        id: updateProc
+        stdout: StdioCollector {
+            onStreamFinished: {
+                const out = {};
+                for (const line of text.split("\n")) {
+                    const i = line.indexOf("=");
+                    if (i > 0)
+                        out[line.slice(0, i)] = line.slice(i + 1).trim();
+                }
+                root.updateBehind = Number(out.behind || 0);
+                root.updateState = out.status || "error";
+                if (root.updateState === "available")
+                    root.showHint(root.updateBehind === 1 ? "1 new change" : root.updateBehind + " new changes", 0);
+                else if (!root.updateAsked)
+                    root.updateHint = "";
+                else if (root.updateState === "uptodate")
+                    root.showHint("You're on the latest version", 5000);
+                else if (root.updateState === "updated") {
+                    root.showHint("Updated. Sunbird is reloading", 5000);
+                    infoProc.running = true;   // new build number
+                } else
+                    root.showHint(out.message || "The update check did not work", 8000);
+            }
+        }
+    }
+
+    Process {
+        id: infoProc
         running: true
         command: ["sh", "-c",
             "printf 'hypr=%s\\n' \"$(hyprctl version -j 2>/dev/null | sed -n 's/.*\"version\": *\"\\([^\"]*\\)\".*/\\1/p' | head -1)\"; " +
@@ -118,6 +176,101 @@ ColumnLayout {
                     }
                 }
 
+                // Update: always there. Grey "Check for updates" (click checks); white "Update" with a red dot when
+                // a newer Sunbird is on GitHub (click installs). The result shows under it for a few seconds.
+                ColumnLayout {
+                    id: updateBox
+                    spacing: 6
+                    Layout.alignment: Qt.AlignVCenter
+                    readonly property bool lit: root.updateState === "available"
+                    readonly property bool busy: updateProc.running && root.updateAsked
+
+                    Item {
+                        id: updateBtn
+                        implicitWidth: btnRow.implicitWidth + 28
+                        implicitHeight: 34
+                        Layout.alignment: Qt.AlignRight
+
+                        Rectangle {
+                            anchors.fill: parent
+                            radius: 10
+                            color: updateBox.lit
+                                ? (updateArea.containsMouse ? Palette.buttonHover : Palette.accent)
+                                : (updateArea.containsMouse && !updateBox.busy ? Palette.cardHover : Palette.page)
+                            border.width: updateBox.lit ? 0 : 1
+                            border.color: updateArea.containsMouse && !updateBox.busy ? Palette.borderHover : Palette.borderStrong
+                            Behavior on color { ColorAnimation { duration: 150 } }
+                        }
+
+                        RowLayout {
+                            id: btnRow
+                            anchors.centerIn: parent
+                            spacing: 6
+
+                            Icon {
+                                id: btnIcon
+                                name: updateBox.busy ? "progress_activity" : (updateBox.lit ? "download" : "refresh")
+                                size: 16
+                                color: updateBox.lit ? Palette.accentText : Palette.muted
+                                RotationAnimation on rotation {
+                                    running: updateBox.busy
+                                    from: 0; to: 360; duration: 900
+                                    loops: Animation.Infinite
+                                    onRunningChanged: if (!running) btnIcon.rotation = 0
+                                }
+                            }
+
+                            Text {
+                                text: updateBox.busy
+                                    ? (updateProc.command[1] === "apply" ? "Updating…" : "Checking…")
+                                    : (updateBox.lit ? "Update" : "Check for updates")
+                                font.family: "Inter"
+                                font.pixelSize: 12
+                                font.weight: updateBox.lit ? Font.DemiBold : Font.Medium
+                                color: updateBox.lit ? Palette.accentText : (updateArea.containsMouse ? Palette.text : Palette.muted)
+                            }
+                        }
+
+                        // red dot: an update is waiting
+                        Rectangle {
+                            visible: updateBox.lit && !updateBox.busy
+                            width: 10
+                            height: 10
+                            radius: 5
+                            color: "#f87171"
+                            border.width: 2
+                            border.color: Palette.card
+                            x: parent.width - 7
+                            y: -3
+                        }
+
+                        MouseArea {
+                            id: updateArea
+                            anchors.fill: parent
+                            hoverEnabled: true
+                            cursorShape: updateBox.busy ? Qt.BusyCursor : Qt.PointingHandCursor
+                            onClicked: {
+                                if (!updateProc.running)
+                                    root.runUpdate(updateBox.lit ? "apply" : "check");
+                            }
+                        }
+                    }
+
+                    // the result, under the button
+                    Text {
+                        Layout.alignment: Qt.AlignRight
+                        Layout.preferredHeight: 14
+                        Layout.maximumWidth: 260
+                        horizontalAlignment: Text.AlignRight
+                        text: root.updateHint
+                        opacity: root.updateHint !== "" ? 1 : 0
+                        Behavior on opacity { NumberAnimation { duration: 200 } }
+                        elide: Text.ElideRight
+                        font.family: "Inter"
+                        font.pixelSize: 11
+                        color: root.updateState === "error" ? "#f87171" : Palette.muted
+                    }
+                }
             }
         }
     }
