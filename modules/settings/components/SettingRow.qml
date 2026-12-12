@@ -1,9 +1,13 @@
 import QtQuick 2.15
 import QtQuick.Layouts
+import Quickshell
+import Quickshell.Widgets
 
 Rectangle {
     id: root
     property string icon: ""
+    // an app's own icon instead (an icon theme name or a file path), drawn in its colours
+    property string image: ""
     property string title: ""
     property string description: ""
     property bool showDivider: false
@@ -50,8 +54,19 @@ Rectangle {
             name: root.icon
             size: 18
             color: Palette.muted
-            visible: root.icon !== ""
+            visible: root.icon !== "" && root.image === ""
             Layout.alignment: Qt.AlignVCenter
+        }
+
+        IconImage {
+            visible: root.image !== ""
+            implicitSize: 24
+            Layout.leftMargin: -3                  // a touch wider than the 18 px glyphs: same left edge
+            Layout.rightMargin: -3
+            Layout.alignment: Qt.AlignVCenter
+            source: root.image === "" ? ""
+                  : root.image.startsWith("/") ? "file://" + root.image
+                  : Quickshell.iconPath(root.image, "application-x-executable")
         }
 
         ColumnLayout {

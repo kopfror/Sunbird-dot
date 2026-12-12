@@ -5,7 +5,7 @@
 #   storage-scan.py clean-cache NAME  deletes ~/.cache/NAME (only a direct child, never a protected one)
 #   storage-scan.py empty-trash       empties ~/.local/share/Trash
 # Reads only what the user may read (no password): what it cannot read is counted as "Other".
-import json, os, re, shutil, subprocess, sys
+import json, os, re, shlex, shutil, subprocess, sys
 
 HOME = os.path.expanduser("~")
 CACHE = os.path.join(HOME, ".cache")
@@ -58,21 +58,30 @@ def app_packages():
     for pkg, desk in owners.items():
         if pkg in PROTECTED_PKGS:
             continue
-        name = None
+        name = icon = None
+        names = {pkg}
         for f in desk:
+            names.add(os.path.basename(f)[:-len(".desktop")])
             try:
                 with open(f, encoding="utf-8", errors="ignore") as fh:
                     text = fh.read()
             except OSError:
                 continue
+            for key in ("StartupWMClass", "Exec"):
+                m = re.search(r"^%s=(\S+)" % key, text, re.M)
+                if m:
+                    names.add(os.path.basename(m.group(1)))
             if re.search(r"^NoDisplay=true", text, re.M):
                 continue
             m = re.search(r"^Name=(.+)$", text, re.M)
             if m:
                 name = m.group(1).strip()
+                i = re.search(r"^Icon=(.+)$", text, re.M)       # the app's own icon, shown in Settings
+                icon = i.group(1).strip() if i else ""
                 break
         if name:
-            apps.append({"pkg": pkg, "name": name})
+            names.add(name)
+            apps.append({"pkg": pkg, "name": name, "icon": icon, "names": names})
     if not apps:
         return []
     r = subprocess.run(["pacman", "-Qi"] + [a["pkg"] for a in apps], capture_output=True, text=True,
@@ -85,9 +94,152 @@ def app_packages():
         elif line.startswith("Installed Size") and cur:
             v, u = line.split(":", 1)[1].split()
             sizes[cur] = int(float(v) * units.get(u, 1))
+    data = app_data(apps)
     for a in apps:
         a["size"] = sizes.get(a["pkg"], 0)
-    return sorted(apps, key=lambda a: -a["size"])
+        a["data"] = data.get(a["pkg"], 0)
+        del a["names"]
+    return sorted(apps, key=lambda a: -(a["size"] + a["data"]))
+
+
+# folders in the home folder that many apps share, or that are the desktop's own: never counted for one app
+SHARED_DIRS = {"applications", "icons", "fonts", "themes", "mime", "systemd", "autostart", "pulse", "pipewire",
+               "dconf", "gtk-3.0", "gtk-4.0", "flatpak", "keyrings", "sunbird", "quickshell", "hypr", "hyprland",
+               "fontconfig", "kservices5", "kio", "gvfs-metadata", "trash", "recently-used.xbel", "user-places.xbel",
+               "xdg-desktop-portal", "fish", "nvim", "go", "session", "qt6ct", "menus", "desktop-directories"}
+
+
+def app_data(apps):
+    """What each app keeps in the home folder (settings, downloads, games: Steam's library, Discord's own
+    updates), which its package size leaves out. A folder in ~/.config, ~/.local/share, ~/.cache or ~/.var/app
+    belongs to an app when it carries one of the app's names (its package, menu entry, window class, program or
+    name): the same, or starting with it for names of 5 letters or more when the word goes on (Brave ->
+    BraveSoftware; not claude -> claude-cli, another program)."""
+    roots = [os.path.join(HOME, d) for d in (".config", ".local/share", ".cache", ".var/app")]
+    dirs = []
+    for r in roots:
+        for p in children(r):
+            base = os.path.basename(p)
+            if os.path.isdir(p) and not os.path.islink(p) and base.lower() not in SHARED_DIRS:
+                dirs.append(p)
+
+    def clean(n):
+        n = n.lower()
+        n = re.sub(r"\.desktop$", "", n)
+        n = re.sub(r"-(bin|git|desktop|stable|browser)$", "", n)
+        return n
+
+    owner = {}                              # folder -> package; exact names first, then prefixes
+    for exact in (True, False):
+        for a in apps:
+            keys = set()
+            for n in a["names"]:
+                for v in (n, n.split(".")[-1]):
+                    v = clean(v).replace(" ", "")
+                    if len(v) >= 3:
+                        keys.add(v)
+            for p in dirs:
+                if p in owner:
+                    continue
+                b = os.path.basename(p).lower()
+                if (exact and (b in keys or b.split(".")[-1] in keys)) or \
+                   (not exact and any(len(k) >= 5 and b.startswith(k) and b[len(k)] not in "-_." for k in keys)):
+                    owner[p] = a["pkg"]
+    sizes = du(list(owner))
+    out = {}
+    for p, pkg in owner.items():
+        out[pkg] = out.get(pkg, 0) + sizes.get(p, 0)
+    return out
+
+
+# where apps installed by hand live: the folder right under one of these is the app's own
+LOCAL_APP_ROOTS = [os.path.join(HOME, d) for d in (".local/opt", "Applications", "opt", "apps", ".local/apps")]
+LOCAL_ENTRIES = os.path.join(HOME, ".local", "share", "applications")
+SUNBIRD_DIR = os.path.realpath(os.path.join(HOME, ".config", "quickshell"))
+
+
+def program_of(exec_line):
+    """The program a menu entry's Exec runs, as a real path ("env -u X prog %U" -> prog)."""
+    try:
+        args = shlex.split(exec_line)
+    except ValueError:
+        return None
+    while args and (os.path.basename(args[0]) == "env" or "=" in args[0] or args[0].startswith("-")):
+        if args[0] == "-u" and len(args) > 1:
+            args = args[1:]
+        args = args[1:]
+    if not args:
+        return None
+    prog = args[0] if os.path.isabs(args[0]) else shutil.which(args[0])
+    return os.path.realpath(prog) if prog and os.path.exists(prog) else None
+
+
+def local_apps(pacman_apps):
+    """Apps installed by hand in the home folder (an AppImage, a folder in ~/.local/opt, ...) with a menu entry
+    there: not pacman's, so pacman's list misses them. Uninstalling one moves its folder to the Trash."""
+    known = {a["name"].lower() for a in pacman_apps}
+    usr = {f for f in os.listdir("/usr/share/applications")} if os.path.isdir("/usr/share/applications") else set()
+    out = []
+    for f in sorted(os.listdir(LOCAL_ENTRIES)) if os.path.isdir(LOCAL_ENTRIES) else []:
+        path = os.path.join(LOCAL_ENTRIES, f)
+        if not f.endswith(".desktop") or f.startswith("sunbird-") or f in usr:
+            continue                        # Sunbird's own, or a changed copy of a pacman app's entry
+        try:
+            with open(path, encoding="utf-8", errors="ignore") as fh:
+                text = fh.read()
+        except OSError:
+            continue
+        if re.search(r"^NoDisplay=true", text, re.M):
+            continue
+        name = re.search(r"^Name=(.+)$", text, re.M)
+        ex = re.search(r"^Exec=(.+)$", text, re.M)
+        if not name or not ex or name.group(1).strip().lower() in known:
+            continue
+        prog = program_of(ex.group(1))
+        if not prog or prog.startswith(SUNBIRD_DIR) or not prog.startswith(HOME + "/"):
+            continue                        # a system program, or one of Sunbird's scripts
+        where = None
+        for root in LOCAL_APP_ROOTS:
+            if prog.startswith(root + "/"):
+                where = os.path.join(root, prog[len(root) + 1:].split("/")[0])
+                break
+        where = where or prog               # a single file somewhere (an AppImage in Downloads, ...)
+        icon = re.search(r"^Icon=(.+)$", text, re.M)
+        wm = re.search(r"^StartupWMClass=(.+)$", text, re.M)
+        names = {f[:-len(".desktop")], name.group(1).strip(), os.path.basename(prog).split(".")[0], os.path.basename(where)}
+        if wm:
+            names.add(wm.group(1).strip())
+        out.append({"pkg": "local:" + f[:-len(".desktop")], "local": True, "name": name.group(1).strip(),
+                    "icon": icon.group(1).strip() if icon else "", "names": names, "where": where, "entry": path})
+    sizes = du([a["where"] for a in out])
+    data = app_data(out)
+    for a in out:
+        a["size"] = sizes.get(a["where"], 0)
+        a["data"] = data.get(a["pkg"], 0)
+        a["whereShown"] = a["where"].replace(HOME, "~", 1)
+        del a["names"]
+    return out
+
+
+def remove_local(app_id):
+    """Moves a hand-installed app (its folder or file, its menu entry, its links in ~/.local/bin) to the Trash."""
+    app = next((a for a in local_apps(app_packages()) if a["pkg"] == "local:" + app_id), None)
+    if not app:
+        sys.exit("refused: no such app")
+    where = app["where"]
+    if where in (HOME, os.path.join(HOME, ".local")) or where in LOCAL_APP_ROOTS or len(where) <= len(HOME) + 1:
+        sys.exit("refused: " + where)
+    links = []
+    bindir = os.path.join(HOME, ".local", "bin")
+    for p in children(bindir):
+        if os.path.islink(p) and (os.path.realpath(p) + "/").startswith(where + "/") or os.path.realpath(p) == where:
+            links.append(p)
+    for p in [where, app["entry"]] + links:
+        if os.path.lexists(p):
+            r = subprocess.run(["gio", "trash", "--", p], capture_output=True, text=True)
+            if r.returncode != 0:
+                sys.exit("could not move %s to the Trash: %s" % (p, r.stderr.strip()))
+    subprocess.run(["update-desktop-database", "-q", LOCAL_ENTRIES], capture_output=True)
 
 
 def journal_size():
@@ -110,7 +262,8 @@ def scan():
     home_children = du([p for p in children(HOME) if p != CACHE])
 
     apps = app_packages()
-    apps_size = sum(a["size"] for a in apps)
+    apps_size = sum(a["size"] for a in apps)          # hand-installed apps are in the home folder: Your files
+    apps = sorted(apps + local_apps(apps), key=lambda a: -(a["size"] + a["data"]))
     system = max(0, sum(sizes.get(p, 0) for p in sys_paths) - apps_size)
     models_size = sum(models.values())
     user_cache = sum(v for k, v in cache_children.items() if k not in models)
@@ -178,5 +331,7 @@ if __name__ == "__main__":
         clean_cache(sys.argv[2])
     elif cmd == "empty-trash":
         empty_trash()
+    elif cmd == "remove-local" and len(sys.argv) > 2:
+        remove_local(sys.argv[2])
     else:
-        sys.exit("usage: storage-scan.py scan | clean-cache NAME | empty-trash")
+        sys.exit("usage: storage-scan.py scan | clean-cache NAME | empty-trash | remove-local ID")

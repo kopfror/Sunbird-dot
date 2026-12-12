@@ -188,7 +188,21 @@ ColumnLayout {
 
     Process {
         id: cleanProc
-        onExited: root.rescan()
+        property string doneText: ""        // said on the ring when it worked (moving an app to the Trash)
+        stderr: StdioCollector { id: cleanErr }
+        onExited: code => {
+            if (doneText !== "") {
+                root.busyKey = "";
+                root.actionOk = code === 0;
+                root.actionMsg = code === 0 ? doneText
+                    : "It did not work" + (cleanErr.text.trim() ? ": " + cleanErr.text.trim().split("\n").pop() : ".");
+                if (code !== 0)
+                    root.usedBefore = 0;
+                actionHide.restart();
+                doneText = "";
+            }
+            root.rescan();
+        }
     }
 
     Process {
@@ -607,7 +621,7 @@ ColumnLayout {
 
         PartBlock {
             key: "apps"; icon: "apps"
-            text: "Apps in the menu; open to uninstall one"
+            text: "Open to uninstall one; their files count under Your files"
             Repeater {
                 model: root.scan ? root.scan.apps : []
                 SubRow {
@@ -615,19 +629,32 @@ ColumnLayout {
                     required property var modelData
                     readonly property bool asking: root.confirmKey === "app:" + modelData.pkg
                     readonly property bool busy: root.busyKey === "app:" + modelData.pkg
-                    readonly property bool canGo: root.preview !== null && root.preview.pkg === modelData.pkg && !root.preview.error
+                    readonly property bool canGo: modelData.local === true
+                                                  || (root.preview !== null && root.preview.pkg === modelData.pkg && !root.preview.error)
                     icon: busy ? "hourglass_top" : "apps"
+                    image: busy ? "" : (modelData.icon || "")   // the app's own icon; "apps" when it has none
                     title: modelData.name
-                    description: busy ? "Uninstalling… (asks for your password)"
+                    readonly property bool local: modelData.local === true
+                    description: busy ? (local ? "Moving to the Trash…" : "Uninstalling… (asks for your password)")
+                               : asking && local ? "Uninstall " + modelData.name + "? Moves " + modelData.whereShown + " ("
+                                 + root.human(modelData.size) + ") and its menu entry to the Trash, so you can bring it back."
+                                 + ((modelData.data || 0) > 0 ? " Its " + root.human(modelData.data) + " of files in your home folder stay." : "")
                                : asking ? root.previewText(modelData.name)
-                               : modelData.pkg
+                                 + ((modelData.data || 0) > 0 ? " Its " + root.human(modelData.data) + " of files in your home folder stay." : "")
+                               : local ? "Installed by hand in " + modelData.whereShown + ((modelData.data || 0) > 0
+                                 ? " · " + root.human(modelData.size) + " app + " + root.human(modelData.data) + " of its files" : "")
+                               : (modelData.data || 0) > 0
+                                 ? modelData.pkg + " · " + root.human(modelData.size) + " app + " + root.human(modelData.data) + " of its files in your home folder"
+                                 : modelData.pkg
                     RowLayout {
                         spacing: 8
-                        SizeText { bytes: appRow.modelData.size; visible: !appRow.asking && !appRow.busy }
+                        // the app and what it keeps in the home folder (Steam's games, Discord's updates)
+                        SizeText { bytes: appRow.modelData.size + (appRow.modelData.data || 0); visible: !appRow.asking && !appRow.busy }
                         Chip {
                             text: "Uninstall"
                             visible: !appRow.asking && !appRow.busy && root.busyKey === ""
-                            onClicked: root.askUninstall(appRow.modelData.pkg)
+                            onClicked: appRow.local ? root.confirmKey = "app:" + appRow.modelData.pkg
+                                                    : root.askUninstall(appRow.modelData.pkg)
                         }
                         Chip {
                             text: "Yes, uninstall"
@@ -635,6 +662,12 @@ ColumnLayout {
                             checked: true
                             onClicked: {
                                 root.confirmKey = "";
+                                if (appRow.local) {         // no password: it goes to the Trash
+                                    root.busyKey = "app:" + appRow.modelData.pkg;
+                                    cleanProc.doneText = "Moved " + appRow.modelData.name + " to the Trash";
+                                    root.runClean(["remove-local", appRow.modelData.pkg.replace(/^local:/, "")]);
+                                    return;
+                                }
                                 const n = root.preview.names.length;
                                 root.runAdmin("app:" + appRow.modelData.pkg, "Uninstall " + appRow.modelData.name,
                                               "Removes " + appRow.modelData.name
