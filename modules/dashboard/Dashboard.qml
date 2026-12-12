@@ -19,6 +19,9 @@ Scope {
     id: root
 
     property bool open: false
+    // Big screen mode (scripts/bigscreen.py): the screen to open on instead, while Big Picture has the main one
+    property string awayScreen: ""
+    property bool bigScreen: false         // big screen mode on: a plain box you can drag, not hanging from the bar
     function toggle(): void { root.open ? root.hide() : root.show() }
     function show(): void { root.open = true }
     function hide(): void { root.open = false }
@@ -29,6 +32,8 @@ Scope {
         function isOpen(): bool { return root.open }
         function open(): void { root.show() }
         function close(): void { root.hide() }
+        function away(screen: string): void { root.awayScreen = screen }
+        function bigScreen(on: bool): void { root.bigScreen = on }
     }
 
     LazyLoader {
@@ -39,9 +44,10 @@ Scope {
 
             // With the bar on one screen only (Settings > Bars > Show on monitors), it stays there;
             // with bars everywhere, it opens on the screen you are using.
-            screen: Config.bar.monitors === "primary"
-                ? (Quickshell.screens.find(s => s.name.startsWith("eDP")) ?? Quickshell.screens[0])
-                : (Quickshell.screens.find(s => s.name === (Hypr.focusedMonitor?.name ?? "")) ?? Quickshell.screens[0])
+            screen: (root.awayScreen !== "" ? Quickshell.screens.find(s => s.name === root.awayScreen) : null)
+                ?? (Config.bar.monitors === "primary"
+                ? (Quickshell.screens.find(s => s.name === Config.display.primary) ?? Quickshell.screens.find(s => /^(eDP|LVDS|DSI)/.test(s.name)) ?? Quickshell.screens[0])
+                : (Quickshell.screens.find(s => s.name === (Hypr.focusedMonitor?.name ?? "")) ?? Quickshell.screens[0]))
             anchors { top: true; bottom: true; left: true; right: true }
             color: "transparent"
             // Normal: the window starts below the bar, so the panel hangs from it.
@@ -61,7 +67,11 @@ Scope {
             property int tab: 0
             // With the Sunbird L bar the panel hangs from the top edge (it
             // joins the bar); with every other bar it opens in the middle.
-            readonly property bool hang: (Config.bar.style || "sunbird") === "sunbird"
+            // In big screen mode it is a plain box on any bar, and only the box can be dragged.
+            readonly property bool hang: (Config.bar.style || "sunbird") === "sunbird" && !root.bigScreen
+            // where the box was dragged to, from the middle (back to the middle each time it opens)
+            property real dx: 0
+            property real dy: 0
 
             function mmss(sec: real): string {
                 const t = Math.max(0, Math.floor(sec));
@@ -189,11 +199,11 @@ Scope {
                 // The panel
                 Rectangle {
                     id: panel
-                    x: Math.round((parent.width - width) / 2)
+                    x: Math.round((parent.width - width) / 2) + (win.hang ? 0 : win.dx)
                     // Hangs from the top edge: the top corners are above the
                     // window edge, so only the bottom corners show rounded.
                     y: win.hang ? -radius - (height - radius) * (1 - win.reveal)
-                                : (win.height - height) / 2 + 30 * (1 - win.reveal)
+                                : (win.height - height) / 2 + 30 * (1 - win.reveal) + win.dy
                     scale: win.hang ? 1 : 0.94 + 0.06 * win.reveal
                     opacity: Math.min(1, win.reveal * 2)
                     width: content.implicitWidth + 28
@@ -207,7 +217,21 @@ Scope {
                     border.width: win.hang ? 0 : 1
                     border.color: Theme.alpha(Theme.outlineVariant, 0.5)
 
-                    MouseArea { anchors.fill: parent }   // clicks inside do not close
+                    // clicks inside do not close; as a box, dragging an empty part of it moves it (kept on screen)
+                    MouseArea {
+                        anchors.fill: parent
+                        property point from
+                        cursorShape: !win.hang && pressed ? Qt.ClosedHandCursor : Qt.ArrowCursor
+                        onPressed: m => from = Qt.point(m.x, m.y)
+                        onPositionChanged: m => {
+                            if (win.hang || !pressed)
+                                return;
+                            const mx = Math.max(0, (win.width - panel.width) / 2);
+                            const my = Math.max(0, (win.height - panel.height) / 2);
+                            win.dx = Math.max(-mx, Math.min(mx, win.dx + m.x - from.x));
+                            win.dy = Math.max(-my, Math.min(my, win.dy + m.y - from.y));
+                        }
+                    }
 
                     ColumnLayout {
                         id: content

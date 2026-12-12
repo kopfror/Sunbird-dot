@@ -30,6 +30,7 @@ Singleton {
     readonly property alias power: adapter.power
     readonly property alias lock: adapter.lock
     readonly property alias display: adapter.display
+    readonly property alias bigScreen: adapter.bigScreen
 
     // True once config.json was read successfully at least once.
     readonly property bool fileExists: file.loaded && !root._missing
@@ -248,6 +249,9 @@ Singleton {
                 property int nightTemp: 4000
                 // "always" | "20-07" | "22-06"
                 property string nightSchedule: "20-07"
+                // the main screen (Settings > Display): its output name; "" = the laptop's own, else the first.
+                // The bar on one screen, the dashboard, Big Picture, the lock screen and the pointer at login use it.
+                property string primary: ""
             }
 
             property JsonObject lock: JsonObject {
@@ -268,6 +272,16 @@ Singleton {
                 property string powerKeyAction: "menu"
                 // percent; 0 turns the warning off
                 property int lowBattery: 15
+            }
+
+            // Big screen mode (Steam Big Picture on the Copilot key; Settings > Big screen mode): the apps that keep
+            // running while it is on. Each: {id, name, icon, wmclass, exec} from its desktop entry. Every other app
+            // is closed by force when it starts (scripts/bigscreen.py).
+            property JsonObject bigScreen: JsonObject {
+                property bool enabled: true    // off: its key does nothing and its settings are grey
+                // true once the user ticked "Don't show this again" on the warning before it closes apps
+                property bool skipWarning: false
+                property var allowed: []
             }
 
             property JsonObject services: JsonObject {

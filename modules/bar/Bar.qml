@@ -73,12 +73,12 @@ Scope {
     }
 
     Variants {
-        // Settings > Bars > Show on monitors: all screens, or only the laptop
-        // screen (eDP-*) when there is one, else the first screen.
+        // Settings > Bars > Show on monitors: all screens, or only the main one
+        // (Settings > Display > Main screen; by default the laptop's own, else the first).
         // Wait for config.json, or the default style flashes before the chosen one.
         model: !Config.ready ? []
                : Config.bar.monitors === "primary"
-               ? [Quickshell.screens.find(s => s.name.startsWith("eDP")) ?? Quickshell.screens[0]]
+               ? [(Quickshell.screens.find(s => s.name === Config.display.primary) ?? Quickshell.screens.find(s => /^(eDP|LVDS|DSI)/.test(s.name)) ?? Quickshell.screens[0])]
                : Quickshell.screens
 
         Scope {

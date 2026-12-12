@@ -605,6 +605,29 @@ ColumnLayout {
             }
         }
 
+        // The main screen: Big Picture opens on it, the bar sits on it when it is on one screen only, and the
+        // dashboard, the lock screen and the pointer at login go there. Saved with the other settings.
+        SettingRow {
+            icon: "star"
+            title: "Main screen"
+            description: "Where Big Picture, the lock screen and the bar (on one screen) go"
+            showDivider: true
+            Segmented {
+                readonly property string current: {
+                    const want = Config.display.primary;
+                    if (want && root.names.indexOf(want) !== -1)
+                        return want;
+                    return root.names.find(n => DM.isBuiltin(n)) ?? (root.names[0] ?? "");
+                }
+                options: root.names
+                currentIndex: root.names.indexOf(current)
+                onSelected: (index, option) => {
+                    root.settings.change("display.primary", option);
+                    currentIndex = Qt.binding(() => root.names.indexOf(current));
+                }
+            }
+        }
+
         SettingRow {
             icon: "swap_horiz"
             title: "Position of " + root.otherName

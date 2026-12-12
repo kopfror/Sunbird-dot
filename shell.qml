@@ -21,6 +21,7 @@ import qs.modules.switcher
 import qs.modules.overview
 import qs.modules.dashboard
 import qs.modules.welcome
+import qs.modules.bigscreen
 import qs.modules.auth
 
 // Sunbird entry point: starts the service layer and instantiates the visible
@@ -92,6 +93,8 @@ ShellRoot {
     Clipboard {}
 
     Welcome {}
+    // The warning before big screen mode closes apps (scripts/big-picture.sh; IPC target "bigscreen").
+    BigScreenWarning {}
 
     // Screen recording controls (shown while ryoshot records).
     RecordingControls {}

@@ -160,7 +160,7 @@ Scope {
         const pages = [
             "Display", "Appearance", "Wallpaper", "Windows",
             "Bars", "Dock", "Dashboard", "Launcher", "Assistant", "Notifications", "Lock",
-            "Network", "Bluetooth", "Audio", "Input", "Keybinds",
+            "BigScreen", "Network", "Bluetooth", "Audio", "Input", "Keybinds",
             "Power", "Storage", "Apps", "DateTime", "About"
         ];
         let clean = name.trim().toLowerCase().replace(/[-_ ]/g, "");
@@ -323,7 +323,8 @@ Scope {
                         { name: "Launcher", icon: "apps", page: "Launcher" },
                         { name: "Blue Line", icon: "auto_awesome", page: "Assistant" },
                         { name: "Notifications", icon: "notifications", page: "Notifications" },
-                        { name: "Lock & idle", icon: "lock", page: "Lock" }
+                        { name: "Lock & idle", icon: "lock", page: "Lock" },
+                        { name: "Big screen mode", icon: "sports_esports", page: "BigScreen" }
                     ]
                 },
                 {
@@ -412,6 +413,14 @@ Scope {
                     Layout.fillWidth: true
                     Layout.preferredHeight: 48
                     color: Palette.titlebar
+
+                    // Drag the window by its top bar (no Super needed); the search and close button above it
+                    // still take their own clicks
+                    MouseArea {
+                        anchors.fill: parent
+                        acceptedButtons: Qt.LeftButton
+                        onPressed: win.startSystemMove()
+                    }
 
                     Rectangle {
                         anchors.left: parent.left

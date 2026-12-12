@@ -46,6 +46,8 @@ M.autostart = {
     "sh -c 'command -v easyeffects >/dev/null || exit 0; easyeffects --service-mode -w & sleep 6; easyeffects -l Sunbird-mic; [ \"$(jq -r .services.cleanMic ~/.config/sunbird/config.json 2>/dev/null)\" = false ] && exec easyeffects -b 1; sleep 2; case $(pactl get-default-source) in alsa_input.*) pactl set-default-source easyeffects_source;; esac'",
     -- Game mode does not outlive a restart: if it was on, everything goes back as it was (user, 2026-12-09)
     os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/game-mode.sh login",
+    -- Big screen mode does not outlive a restart either: apps it froze before a crash or power loss wake up
+    "python3 " .. os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/bigscreen.py recover",
     -- The laptop screen at 60 Hz on battery, its usual rate on the charger (waits for plug/unplug, no polling)
     os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/refresh-on-power.sh",
     -- Bluetooth pairing helper: shows the code when a phone or keyboard asks for one (Settings > Bluetooth)
@@ -156,6 +158,26 @@ hl.bind("SUPER + I", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/quickshell/s
 -- The welcome page with the desktop's shortcuts (modules/welcome)
 hl.bind("SUPER + slash", hl.dsp.exec_cmd(M.shell_cmd .. " ipc call welcome toggle"))
 
+-- Steam runs through XWayland, which stretches its text on a scaled screen and blurs it. Once Steam is installed
+-- (scripts/steam-install.sh), XWayland stops stretching and Steam scales its own text (its menu entry passes
+-- -forcedesktopscaling), so it is sharp. Other XWayland apps also stop being stretched (most apps are Wayland).
+do
+    local steam = io.open("/usr/bin/steam", "r")
+    if steam then
+        steam:close()
+        pcall(function() hl.config({ xwayland = { force_zero_scaling = true } }) end)
+    end
+end
+
+-- Steam's desktop window opens straight on the hidden workspace special:steam, never on screen. Off until
+-- scripts/big-picture.sh turns it on (Big Picture with Steam in the background) and off again once the window
+-- is there; a global so `hyprctl eval` can reach it.
+SunbirdSteamHidden = hl.window_rule({
+    name      = "sunbird-steam-hidden",
+    match     = { class = "^steam$", title = "^Steam$" },
+    workspace = "special:steam silent",
+})
+SunbirdSteamHidden:set_enabled(false)
 -- ---- window resize (grabbing edges/corners) ---------------------------------
 -- Settings > Windows can override resize_on_border and extend_border_grab_area.
 hl.config({
@@ -268,6 +290,9 @@ hl.window_rule({
 
 -- game mode: everything for the game (scripts/game-mode.sh); again to put everything back
 hl.bind("SUPER + ALT + G", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/game-mode.sh toggle"))
+-- Copilot key (laptops send Shift+Super+F23; keycode 201, as its keysym changes with Shift): Steam Big Picture,
+-- pressed again it closes
+hl.bind("SUPER + SHIFT + code:201", hl.dsp.exec_cmd(os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/big-picture.sh"))
 hl.bind("SUPER + S",         ungroup_focused)
 hl.bind("SUPER + A",         ungroup_all)
 -- Group tabs moved to Super+Alt+Tab: Super+Tab is the workspace overview.

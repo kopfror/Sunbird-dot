@@ -30,6 +30,7 @@ RULES = [
     (r"launcher toggle", "Apps", "App launcher"),
     (r"settings(\.sh)? toggle", "Apps", "Settings"),
     (r"game-mode\.sh toggle", "Apps", "Game mode"),
+    (r"big-picture\.sh", "Apps", "Steam Big Picture"),
     (r"pkill -x qs|reload-shell\.sh", "Session", "Reload the shell"),
     (r'wallpaper\.sh" \.\. " ui"', "Apps", "Wallpaper center"),
     (r'wallpaper\.sh" \.\. " random"', "Apps", "Random wallpaper"),
@@ -141,6 +142,9 @@ def normalize(keys):
 
 
 def pretty(keys):
+    # the laptop Copilot key sends Shift+Super+F23 (keycode 201)
+    if normalize(keys).upper() == "SUPER + SHIFT + CODE:201":
+        return "COPILOT KEY"
     return " + ".join(KEY_NAMES.get(k, k.upper() if len(k) == 1 else k) for k in normalize(keys).split(" + "))
 
 

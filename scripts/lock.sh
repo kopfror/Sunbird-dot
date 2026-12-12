@@ -4,7 +4,7 @@
 # Usage:
 #   lock.sh                 Lock with configured theme (default: sunbird-dawn)
 #   lock.sh --theme <id>    Lock with specified theme
-#   lock.sh --primary <out> Set main screen output (default: eDP-1 or $SUNBIRD_LOCK_PRIMARY)
+#   lock.sh --primary <out> Set main screen output (default: $SUNBIRD_LOCK_PRIMARY, Settings > Display > Main screen, eDP-1)
 #   lock.sh --list          List available themes
 #   lock.sh --check         Dry-run check: verify QML & theme loading without locking
 #   lock.sh --preview       Open lock screen in test window (no session lock)
@@ -49,7 +49,9 @@ list_themes() {
 theme=""
 preview=0
 check_mode=0
-primary="${SUNBIRD_LOCK_PRIMARY:-eDP-1}"
+# the main screen: Settings > Display > Main screen, else the laptop's own
+primary="${SUNBIRD_LOCK_PRIMARY:-$(jq -r '.display.primary // ""' "${XDG_CONFIG_HOME:-$HOME/.config}/sunbird/config.json" 2>/dev/null)}"
+primary="${primary:-eDP-1}"
 
 while [[ $# -gt 0 ]]; do
     case "$1" in
