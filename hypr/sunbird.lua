@@ -50,6 +50,8 @@ M.autostart = {
     os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/refresh-on-power.sh",
     -- Bluetooth pairing helper: shows the code when a phone or keyboard asks for one (Settings > Bluetooth)
     "python3 " .. os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/bt-agent.py",
+    -- A notice when Hyprland or Quickshell is newer than the versions Sunbird was tested with (once per version)
+    os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/version-check.sh",
     -- Prefer the cable: Wi-Fi disconnects while an Ethernet cable is in (Settings > Network)
     "python3 " .. os.getenv("HOME") .. "/.config/quickshell/sunbird/scripts/net-prefer-cable.py",
     -- The shell
